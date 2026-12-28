@@ -18,7 +18,7 @@ window.BattleStage = (() => {
   const FALL = {
     man: [90, 80, 300, 230, 80, 70], back: [80, 80, 70, 70, 70, 70],
     biped: [170, 120, 520, 420, 110, 90], heavy: [220, 170, 680, 520, 140, 110], bird: [150, 110, 110, 90, 260, 110], snake: [180, 140, 420, 340, 130, 110],
-    quad: [180, 130, 460, 420, 130, 110], crab: [200, 460, 130, 130, 120, 130], heads: [230, 230, 230, 230, 230, 260], void: [240, 200, 170, 140, 120, 110],
+    quad: [180, 130, 460, 420, 130, 110], crab: [180, 130, 430, 330, 140, 130], heads: [230, 230, 230, 230, 230, 260], void: [240, 200, 170, 140, 120, 110],
   };
   const DEATH = { satyr: "biped", minotaur: "biped", empusa: "biped", cyclops: "heavy", gigantes: "heavy", cronus: "heavy", uranus: "heavy", harpy: "bird", karkinos: "crab", hydra: "heads", chaos: "void", centaur: "quad", griffin: "quad", cerberus: "quad" };
   const fallOf = (key) => FALL[DEATH[key] || "snake"], sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -215,7 +215,7 @@ window.BattleStage = (() => {
     if (kind === "biped" || kind === "heavy") { thud(at(2), -6, 8, 26, 60); thud(at(3), 0, 8, 32, 80); }
     if (kind === "quad") { thud(at(2), -14, 10, 28, 60); thud(at(3), 4, 8, 34, 70); }
     if (kind === "snake") thud(at(3), -4, 10, 30, 60);
-    if (kind === "crab") { thud(at(1), 0, 8, 44, 110); thud(at(5), 6, 8, 52, 170); }
+    if (kind === "crab") { thud(at(2), 24, 12, 30, 70); thud(at(4), 0, 10, 56, 150); }
     if (kind === "heads") ms.forEach((_, i) => thud(at(i) + 130, [30, -34, 48, -50, 16, -4][i], [16, 14, 8, 10, 22, 24][i], 24, 70));
     if (kind === "bird") for (let i = 0; i < 4; i++) later(f, i * 110, () => spray(f, ...bodyAt(f), 7, ["#82697A", "#C2A99B", "#4B3A46"], { v: 0.07, g: 0.00005, life: 1300, fat: 0.7 }));
     if (key === "griffin") later(f, at(4), () => spray(f, 10, -20, 18, ["#D6C6A8", "#A5845A", "#EADFC6"], { v: 0.08, up: 0.05, g: 0.00005, life: 1500, fat: 0.7 }));

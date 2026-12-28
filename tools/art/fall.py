@@ -14,6 +14,7 @@ def legs(b, L, R):
 def arm(b, s, u, l): g = 1 if s == "L" else -1; b.aim(f"upperarm01.{s}", (u[0]*g, *u[1:]), f"lowerarm01.{s}").aim(f"lowerarm01.{s}", (l[0]*g, *l[1:]), f"wrist.{s}")
 BENT = ((.3, -.45, -1), (.05, .5, -1), (.05, -1, -.5)); KNEEL = ((.22, .02, -1), (.05, 1, -.1), (0, 1, -.3)); FRONT = ((.38, -1, -.12), (.0, -.06, -1), (0, -1, -.25)); SIT = ((.32, -.5, -1), (.1, 1, -.02), (0, 1, -.2)); LONG = ((.16, .06, -1), (.08, .12, -1), (0, -.5, -1))
 def hurt(b): legs(b, BENT, ((.2, .1, -1), (.05, .35, -1), (.05, -1, -.5))); b.turn("spine03", x=-14).turn("spine01", x=-8).turn("head", x=-16); arm(b, "L", (1, -.2, -.1), (.6, -.8, .5)); arm(b, "R", (-1*-1, -.1, -.2), (.6, -.7, .3))
+def shaken(b): b.turn("spine03", x=-12).turn("spine01", x=-8).turn("head", x=-16); arm(b, "L", (1, -.2, -.1), (.6, -.8, .5)); arm(b, "R", (1, -.1, -.2), (.6, -.7, .3))
 def knee(b): legs(b, KNEEL, FRONT); b.turn("spine03", x=14).turn("spine01", x=8).turn("neck01", x=10).turn("head", x=18); arm(b, "L", (.45, -.25, -1), (.0, -.9, -.6)); arm(b, "R", (.8, -.55, -.55), (.1, -1, .15))
 def kneels(b): legs(b, SIT, SIT); b.turn("spine03", x=20).turn("spine01", x=12).turn("neck01", x=14).turn("head", x=26, z=6); arm(b, "L", (.35, -.1, -1), (.05, -.25, -1)); arm(b, "R", (.45, -.3, -1), (.1, -.5, -1))
 def robed(b): legs(b, ((.1, .0, -1), (.03, 1, -.12), (0, 1, -.3)), ((.1, -.3, -1), (.03, 1, -.05), (0, 1, -.3))); b.turn("spine03", x=14).turn("spine01", x=8).turn("neck01", x=10).turn("head", x=20); arm(b, "L", (.5, -.4, -.9), (-.2, -1, .1)); arm(b, "R", (.7, -.6, -.4), (.1, -1, .25))
@@ -39,7 +40,7 @@ def warp(v, q):
             a = i/12+1/24; m = u >= a; R = rot("X", q.get("bend", 0)/12) @ rot("Y", q.get("lean", 0)/12); w[m] = (w[m]-o) @ R.T+o
         v = w
     if q.get("squash"): v = v*np.array([1+.12*q["squash"], 1+.08*q["squash"], 1-q["squash"]])
-    if q.get("curl"): r = np.abs(v[:, 0]); k = np.clip((r-4.2)/5, 0, 1)*q["curl"]; v = v*np.stack([1-k*.45, 1-k*.2, 1+k*.5], 1)
+    if q.get("claw"): k = q["claw"]*np.clip((v[:, 2]-3)/2, 0, 1); v = v.copy(); v[:, 2] = v[:, 2]*(1-k)+(3+(v[:, 2]-3)*.3)*k; v[:, 0] *= 1+.14*k  # 치켜든 집게가 떨어진다
     if q.get("suck"): C = np.array([0, 0, 13.]) ; d = v-C; r = np.linalg.norm(d, axis=1, keepdims=True); a = np.radians(q.get("twist", 0))*np.clip(r[:, 0]/9, 0, 1.4); c, s = np.cos(a), np.sin(a); d = np.stack([d[:, 0]*c-d[:, 2]*s, d[:, 1], d[:, 0]*s+d[:, 2]*c], 1); v = C+d*(1-q["suck"])
     for ax in ("X", "Y", "Z"):
         if q.get("tilt"+ax): o = np.array([0, q.get("py", 0), q.get("pz", 0)]); v = (v-o) @ rot(ax, q["tilt"+ax]).T+o
@@ -49,7 +50,7 @@ def bake(q):
     for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         r = o
         while r.parent: r = r.parent
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); M_ = np.array(o.matrix_world); n = len(me.vertices); v = np.empty(n*3); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ M_[:3, :3].T+M_[:3, 3]; L.append([o, me, v, abs(r.scale.x-.62) < .01, TAG.get(o.name)])
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); M_ = np.array(o.matrix_world); n = len(me.vertices); v = np.empty(n*3); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ M_[:3, :3].T+M_[:3, 3]; L.append([o, me, v, P_["name"].startswith("fall/medusa") and abs(r.scale.x-.62) < .01, TAG.get(o.name)])
         if o.matrix_world.determinant() < 0: me.flip_normals()
     body = [v for o, _, v, st, _ in L if not st and (o.name.startswith("body") if q.get("ground") == "body" else True) and len(v)]; z0 = min(v[:, 2].min() for v in body)
     for x in L:
@@ -77,7 +78,9 @@ def tagged(f):
         n = set(o.name for o in bpy.data.objects); r = f(pts, *a, **k); p = Vector(pts[0] if f is _wing else pts); [TAG.__setitem__(o.name, (1 if p.x > 0 else -1, tuple(p))) for o in bpy.data.objects if o.name not in n]; return r
     return g
 def finish_(name, w, h, ax, ay, rz=0, ppu=4.4, samples=16, lift=0., keep_z=None, shift=(0, 0), shelong=22):
-    q = P_; bake(q); w, h, ax, ay = MAN if w < 60 else BIG if w > 200 else SMALL; creature.finish(q["name"], w, h, ax, ay, rz, ppu, samples, lift, 0, shift, shelong)
+    q = P_
+    if q["name"].startswith("fall/centaur"): limb([(0, -10.5, 5.5), (0, -9.3, 4.4), (0, -7.4, 3.5), (0, -4.2, 2.9)], [1.4, 2.0, 2.65, 2.9], skin("#7B4527", cav=1.1, var=.1, scale=3), 30, 22, up=(0, 0, 1))  # 사람 허리와 말 가슴 사이(고른 그림에서 메운 자리)
+    bake(q); w, h, ax, ay = MAN if w < 60 else BIG if w > 200 else SMALL; creature.finish(q["name"], w, h, ax, ay, rz, ppu, samples, lift, 0, shift, shelong)
 anatomy.Body.build = build; Z.beast = beast_; Z.wing = tagged(_wing); Z.batwing = tagged(_bat); Z.finish = finish_
 # ---------- 괴물마다의 순서: (자세A, 자세B, 섞기, 변형A, 변형B) ----------
 def seq(*keys, n=()):
@@ -86,12 +89,12 @@ def seq(*keys, n=()):
     for t in n: i = min(int(t), len(keys)-2); (a, qa), (b, qb) = keys[i], keys[i+1]; u = t-i; F.append((a, b, u, {k: qa.get(k, 0)*(1-u)+qb.get(k, 0)*u if isinstance(qa.get(k, qb.get(k)), (int, float)) else qb.get(k, qa.get(k)) for k in {*qa, *qb}}))
     return F
 G = {"ground": "body"}; T8 = (0, .55, 1, 2, 3, 3.6, 4)
-def biped(end, tilt, mid=knee, down=kneels, over=None): return seq((hurt, {**G}), (mid, {**G}), (down, {**G, **{a: b*.05 for a, b in tilt.items()}}), (over or topple, {**G, **{a: b*.48 for a, b in tilt.items()}}), (end, {**G, **tilt}), n=T8)  # 넘어지는 도중에도 다리는 접힌 채다
+def biped(end, tilt, mid=knee, down=kneels, over=None): return seq((shaken if mid is robed else hurt, {**G}), (mid, {**G}), (down, {**G, **{a: b*.05 for a, b in tilt.items()}}), (over or topple, {**G, **{a: b*.48 for a, b in tilt.items()}}), (end, {**G, **tilt}), n=T8)  # 넘어지는 도중에도 다리는 접힌 채다
 def snake(zr=3.4, zw=8.8, lean=20, side=1, wing=0, flat=.72, **k):
     W = dict(zr=zr, zw=zw, ground="all", **k); return seq((fling, {**W, "bend": -10, "lean": -8*side}), (limp, {**W, "bend": 18, "lean": lean*.6*side, "flat": .16, "wing": wing*.45}), (limp, {**W, "bend": 50, "lean": lean*side, "flat": .42, "wing": wing*.8}), (drape_, {**W, "bend": 92, "lean": lean*side, "flat": flat, "wing": wing, "wfold": 12}), n=(0, .6, 1, 2, 2.4, 2.75, 3))
 def fold(f, h, m=""): return {f"{n}_{s}": (x*(1 if s == "L" else .88), 0, 0) for s in "LR" for n, x in {**dict(zip(("FrontLeg1", "FrontLeg2", "FrontLeg3"), f)), **dict(zip(("BackLeg1", "BackLeg2", "BackLeg3"), h))}.items()}
 WOLF = ({}, fold((35, -95, 30), (0, 0, 0)), fold((35, -95, 30), (-45, 70, -75)), fold((-14, 18, 10), (12, -14, 8)))  # 네발: 앞다리 접힘 → 뒷다리도 접힘 → 옆으로 누워 풀림
-HORSE = ({}, {"Bone_L": (-55, 0, 0), "Bone_L.001": (125, 0, 0), "Bone_R": (-8, 0, 0), "Bone_R.001": (48, 0, 0)}, {"Bone_L": (-55, 0, 0), "Bone_L.001": (125, 0, 0), "Bone_R": (-8, 0, 0), "Bone_R.001": (48, 0, 0), "Bone_L.003": (-50, 0, 0), "Bone_L.004": (70, 0, 0), "Bone_L.005": (-90, 0, 0), "Bone_R.003": (-50, 0, 0), "Bone_R.004": (70, 0, 0), "Bone_R.005": (-90, 0, 0)}, {"Bone_L": (-12, 0, 0), "Bone_L.001": (22, 0, 0), "Bone_R": (30, 0, 0), "Bone_R.001": (-40, 0, 0), "Bone_R.003": (14, 0, 0)})
+HORSE = ({}, {"Bone_L": (-55, 0, 0), "Bone_L.001": (125, 0, 0), "Bone_R": (-8, 0, 0), "Bone_R.001": (48, 0, 0)}, {"Bone_L": (-55, 0, 0), "Bone_L.001": (125, 0, 0), "Bone_R": (-8, 0, 0), "Bone_R.001": (48, 0, 0), "Bone_L.004": (-62, 0, 0), "Bone_L.005": (132, 0, 0), "Bone_R.004": (-62, 0, 0), "Bone_R.005": (120, 0, 0)}, {"Bone_L": (-12, 0, 0), "Bone_L.001": (22, 0, 0), "Bone_R": (30, 0, 0), "Bone_R.001": (-40, 0, 0), "Bone_R.003": (14, 0, 0)})
 QN = (0, .55, 1, 2, 2.35, 2.75, 3)
 def quad(tilt=82, pitch=12, wing=0, **k):
     W = {"ground": "all", **k}; return seq((fling, {**W, "tiltX": -9}), (limp, {**W, "tiltX": pitch, "wing": wing*.4}), (limp, {**W, "tiltX": 2, "wing": wing*.7}), (limp, {**W, "tiltY": tilt, "wing": wing}), n=QN)
@@ -100,7 +103,7 @@ SEQ = {
     "cronus": biped(prone, {"tiltX": 84}, robed, robed), "uranus": biped(robed, {"tiltX": 12}, robed, robed, robed), "harpy": seq((fling, {**G, "tiltX": -14}), (hurt, {**G, "wing": 34, "tiltX": 10}), (kneels, {**G, "wing": 62, "tiltX": 26}), (prone, {**G, "wing": 74, "wfold": 24, "tiltX": 84}), n=(0, .5, 1, 1.6, 2, 2.5, 3)),
     "gorgon": snake(side=1), "lamia": snake(side=-1), "medusa": snake(4.0, 10.0, side=-1, wing=48), "echidna": snake(4.0, 9.8, side=1, wing=40), "typhon": snake(4.2, 8.6, side=1, wing=42, lean=10),
     "centaur": quad(-80), "cerberus": quad(82), "griffin": quad(80, wing=52),
-    "karkinos": seq((none, {"ground": "all"}), (none, {"ground": "all", "squash": .34}), (none, {"ground": "all", "squash": .2, "tiltY": 95}), (none, {"ground": "all", "curl": 1, "tiltY": 182}), n=(.35, 1, 1.35, 1.75, 2.2, 2.7, 3)),
+    "karkinos": seq((none, {"ground": "all", "tiltY": -13, "tiltX": -6}), (none, {"ground": "all", "squash": .2, "tiltY": 12}), (none, {"ground": "all", "squash": .4, "claw": .55, "tiltY": 3}), (none, {"ground": "all", "squash": .56, "claw": 1, "tiltY": -5}), n=(0, .5, 1, 1.5, 2, 2.6, 3)),
     "hydra": seq((none, {"ground": "all"}), (none, {"ground": "all", "squash": .1}), (none, {"ground": "all", "squash": .24}), (none, {"ground": "all", "squash": .34}), n=(0, .5, 1, 1.5, 2, 2.5, 3)),
     "chaos": seq((none, {"suck": -.1, "twist": -10, "float": 1}), (none, {"suck": .14, "twist": 26, "float": 1}), (none, {"suck": .5, "twist": 95, "float": 1}), (none, {"suck": .9, "twist": 240, "float": 1}), n=(0, .6, 1, 1.5, 2, 2.5, 3)),
 }
