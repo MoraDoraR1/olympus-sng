@@ -408,6 +408,8 @@ window.BattleStage = (() => {
       if (!seen) return;
       const due = f.todo.filter((j) => j.at <= now);
       if (due.length) { f.todo = f.todo.filter((j) => j.at > now); due.forEach((j) => j.fn()); }
+      const r = f.cv.getBoundingClientRect(); // 화면 밖 싸움터는 그리지 않는다(판정과 동작 순서는 그대로 흐른다)
+      if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return;
       const x = f.x;
       x.setTransform(1, 0, 0, 1, 0, 0);
       x.clearRect(0, 0, W, H);
