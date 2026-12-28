@@ -63,5 +63,5 @@ for n, d in ((24, I24), (16, I16)):
 (UI/"icons.css").write_text("/* tools/art/ui.py가 만든 파일 — 직접 고치지 말 것 */\n"+"".join(f".ic-{k}{{--i:{i}}}" for i, k in enumerate(names))+"\n")
 kinds = sorted({p.stem[:-3] for p in UN.glob("*.png")})
 for k in kinds:
-    im = Image.new("RGBA", (28*4, 34*2)); [im.paste(Image.open(UN/f"{k}_{d}{f}.png"), (c*28, r*34)) for r, d in enumerate("fb") for c, f in enumerate((0, 1, 0, 2))]; im.save(AS/f"units/{k}.png", optimize=True)
+    im = Image.new("RGBA", (48*4, 52*2)); [im.paste(Image.open(UN/f"{k}_{d}{f}.png"), (c*48, r*52)) for r, d in enumerate("fb") for c, f in enumerate((0, 1, 0, 2))]; im.save(AS/f"units/{k}.png", optimize=True)
 print(len(names), "icons", kinds, sum(p.stat().st_size for p in UI.glob("*"))//1024, "KB")

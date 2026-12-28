@@ -46,10 +46,10 @@ body {
 .spr { --s: 1; display: block; max-width: none; width: calc(var(--w) * var(--s) * 1px); height: calc(var(--h) * var(--s) * 1px); margin: calc(var(--mt) * var(--s) * -1px) calc(var(--mx) * var(--s) * -1px) calc(var(--mb) * var(--s) * -1px); }
 .spr-b { --w: 144; --h: 144; --mt: 26; --mx: 22; --mb: 12; } .spr-c { --w: 256; --h: 216; --mt: 28; --mx: 30; --mb: 22; } .spr-w { --w: 120; --h: 112; --mt: 14; --mx: 6; --mb: 10; }
 .spr-m { --w: 176; --h: 152; --mt: 26; --mx: 26; --mb: 8; } .spr-r { --w: 224; --h: 184; --mt: 26; --mx: 44; --mb: 16; } .spr-wc { --w: 80; --h: 88; --mt: 6; --mx: 4; --mb: 12; }
-.unit { display: block; width: 28px; height: 34px; background: 0 0 / 112px 68px no-repeat; animation: walk .64s steps(4) infinite; }
-.unit.bk { background-position-y: -34px; } .unit.mir { scale: -1 1; }
+.unit { display: block; width: 48px; height: 52px; background: 0 0 / 192px 104px no-repeat; animation: walk .64s steps(4) infinite; }
+.unit.bk { background-position-y: -52px; } .unit.mir { scale: -1 1; transform-origin: 22px 43px; }
 .u-hoplite { background-image: url("assets/units/hoplite.png"); } .u-farmer { background-image: url("assets/units/farmer.png"); } .u-lady { background-image: url("assets/units/lady.png"); } .u-noble { background-image: url("assets/units/noble.png"); } .u-cat { background-image: url("assets/units/cat.png"); animation-duration: .5s; }
-@keyframes walk { to { background-position-x: -112px; } }
+@keyframes walk { to { background-position-x: -192px; } }
 
 /* ---------- 버튼 ---------- */
 button {
@@ -134,7 +134,7 @@ input[type="range"]:disabled { opacity: .45; }
 .city-ground, .city-wall { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
 .city-wall { z-index: 60; } .city-wall.front { z-index: 1000; }
 .city-layer { position: absolute; left: 0; top: 0; }
-#life-layer .unit, .squad .unit { position: absolute; left: -14px; top: -27px; pointer-events: none; }
+#life-layer .unit, .squad .unit { position: absolute; left: -22px; top: -43px; pointer-events: none; }
 /* 건물 한 채: 원점은 부지 한가운데. .plot은 자리만 잡고, 누를 수 있는 곳은 .hit(건물 모양)과 .tag뿐이다.
    .plot에 z-index를 주지 않아야 그림은 앞 성벽 아래, 이름표는 성벽 위로 따로 쌓인다 */
 .plot, .monster-card { position: absolute; pointer-events: none; }
@@ -201,7 +201,7 @@ input[type="range"]:disabled { opacity: .45; }
 @keyframes clash { 50% { scale: 1.25; rotate: 12deg; } }
 .squad { position: absolute; left: 0; top: 0; z-index: 1200; transition: translate 1s linear; pointer-events: none; }
 .squad .unit { transition: translate .4s linear; }
-.squad-tag { position: absolute; left: 0; top: -34px; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; font: 400 12px/1 var(--font-px); height: 22px; }
+.squad-tag { position: absolute; left: 0; top: -46px; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; font: 400 12px/1 var(--font-px); height: 22px; }
 
 .map-tools { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; z-index: 20; cursor: default; }
 .city-pan.far .tag, .city-pan.far .mline, .city-pan.far .wall-badge { font: 400 12px/1 var(--font-px); height: 22px; gap: 4px; }
@@ -435,7 +435,7 @@ input[type="range"]:disabled { opacity: .45; }
 .raid-inventory { margin: 0 0 12px; padding: 4px 8px; font-size: 14px; font-weight: 700; } .raid-list { display: flex; flex-direction: column; gap: 8px; } .raid-row { display: grid; grid-template-columns: 136px 1fr auto; align-items: center; gap: 14px; padding: 4px 8px; }
 .raid-row > .icon { display: grid; place-items: center; min-height: 100px; background: linear-gradient(#8DA0BC, #6A7F9E); box-shadow: inset 0 0 0 2px var(--ink0); overflow: hidden; } .raid-row.locked > .icon img { filter: brightness(.35) saturate(.4); } .raid-row.cleared { opacity: .85; } .raid-info { min-width: 0; font-size: 14px; line-height: 1.55; }
 .raid-name { font: 400 15px/1.4 var(--font-display); } .raid-level, .raid-stats { font-size: 13px; color: var(--ink-soft); } .raid-recommend b { color: var(--accent); } .raid-action { text-align: right; } .raid-status { font-size: 13px; font-weight: 700; color: var(--ink-soft); } .raid-status.defeated { color: var(--easy); }
-.rb-arena { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 26px 0 6px; } .rb-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; } .rb-squad { display: flex; min-height: 80px; align-items: flex-end; } .rb-squad .unit { zoom: 2; margin: 0 -5px; } .rb-boss-icon { animation: shake .3s steps(3) infinite; }
+.rb-arena { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 26px 0 6px; } .rb-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; } .rb-squad { display: flex; min-height: 80px; align-items: flex-end; } .rb-squad .unit { zoom: 2; margin: -6px -13px -6px -11px; } .rb-boss-icon { animation: shake .3s steps(3) infinite; }
 .rb-label { font: 400 15px/1.3 var(--font-display); text-align: center; } .rb-vs { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 92px; } .rb-clash { animation: clash .5s steps(2) infinite; } .rb-timer { font: 700 24px/1 var(--font-px); color: var(--hard); } .rb-progress { width: 100%; height: 10px; background: #241A20; border: 2px solid var(--ink0); } .rb-progress-fill { height: 100%; background: linear-gradient(#FFB08A 0 2px, #D0483E 2px); transition: width 1s linear; } .rb-caption { text-align: center; font-size: 14px; color: var(--ink-soft); }
 .rb-result { padding: 14px 8px 6px; text-align: center; } .rb-result-title { margin: 8px 0 4px; font: 700 24px/1.2 var(--font-px); } .rb-result.win .rb-result-title { color: var(--moderate); } .rb-result.lose .rb-result-title, .rb-result-loss { color: var(--hard); } .rb-result-enemy, .rb-result-loss.ok { color: var(--ink-soft); } .rb-result-rewards { margin-bottom: 4px; font-weight: 700; line-height: 1.6; } .rb-result #rb-close { margin-top: 14px; min-width: 120px; }
 
