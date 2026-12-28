@@ -5,7 +5,7 @@ import sys, os, json, math, random, numpy as np
 from PIL import Image
 from pathlib import Path
 import pixelize
-from pixelize import shrink, finish, build_palette, OUT, SHADOW, INK, blur
+from pixelize import shrink, finish, build_palette, OUT, INK, blur
 pixelize.SOFT = 1.3
 W, H, CX, CY, WALL = 1920, 1080, 960, 548, 25
 TEX = Path(os.environ.get("TEX", OUT/"tex")); ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +28,8 @@ LAIR = [upx(CX+a, CY+b) for a, b in ((-556, -206), (-366, -318), (-556, 212), (-
 S1, S2, GA, GB = upx(CX-146, CY+366), upx(CX+110, CY+344), (0, -36), (0, -32)
 WILD = [[GA, LAIR[2]], [GB, LAIR[3]], [LAIR[2], LAIR[0]], [LAIR[0], LAIR[1]], [LAIR[3], S1], [S1, S2], [S2, LAIR[7]], [LAIR[7], LAIR[6]], [LAIR[6], LAIR[4]], [LAIR[4], LAIR[5]]]
 PROPS = [("fountain", 0, -10.6), ("market_a", -4.6, -13.6), ("market_b", 4.3, -13.9), ("market_c", 4.9, -7.5), ("statue", -3.9, -7.4), ("cart", 2.7, -16.4), ("well", -7.4, -21.4), ("altar", 13.2, 19.0), ("statue", 9.3, 18.0), ("ruins", 18.4, 19.6), ("hay", -16.2, -21.0)]  # 사람이 앞뒤로 지나다니는 소품: 게임이 따로 얹는다
+LAMPS = [(-2.2, -22.4), (2.3, -20.7), (-6.1, -17.2), (7.9, -17.4), (-15.5, -10.2), (15.9, -8.4), (-7.6, -.2), (7.6, .1), (-3.9, -5.0), (3.9, -4.6), (-7.2, 9.0), (7.2, 8.6), (-15.6, 1.0), (15.4, 4.2), (-12.2, 15.8), (11.8, 16.0)]  # 길가 횃불: 밤에 길을 밝힌다
+FIRES = [("campfire", LAIR[0][0]+1.3, LAIR[0][1]+3.0), ("campfire", LAIR[4][0]-2.9, LAIR[4][1]+1.4), ("campfire", LAIR[7][0]+1.3, LAIR[7][1]+3.0)]  # 야영지 모닥불(지형 그림에 들어 있다)
 def spline(pts, step=.8):
     p = [np.array(q, float) for q in pts]; p = [2*p[0]-p[1]]+p+[2*p[-1]-p[-2]]; out = []
     for i in range(1, len(p)-2):
@@ -58,8 +60,9 @@ def paths():
     return [[gate, a, L[2], L[0]], [gate, a, L[2], L[0], L[1]], [gate, a, L[2]], [gate, b, L[3]], [*south, L[6], L[4]], [*south, L[6], L[4], L[5]], [*south, L[6]], south]
 def data():
     r = lambda p: [round(v) for v in px(*p)]; size = {}
-    for n, *_ in PROPS: im = Image.open(OUT/f"d2/{n}.png"); size[n] = [im.width//4, im.height//4]
-    d = dict(w=W, h=H, cx=CX, cy=CY, wall=WALL, plots={k: list(v) for k, v in PLOTS.items()}, lairs=[r(p) for p in LAIR], lairPaths=[[r(p) for p in q] for q in paths()], roadOut=[r((0, -26)), r((0, -80))], nodes=NODES, edges=EDGES, doors=DOORS, gate=IDX["gate"], out=IDX["out"], props=[[n, x, y, *size[n]] for n, x, y in PROPS])
+    for n, *_ in PROPS+[("lamp",)]: im = Image.open(OUT/f"d2/{n}.png"); size[n] = [im.width//4, im.height//4]
+    sp = json.loads((OUT/"li/fires.json").read_text()); fires = [[r((x, y))[0]+a, r((x, y))[1]+b] for n, x, y in [p for p in PROPS if p[0] == "altar"]+[("lamp", *p) for p in LAMPS]+FIRES for a, b in sp.get(n, [])]  # 불티가 이는 자리
+    d = dict(w=W, h=H, cx=CX, cy=CY, wall=WALL, plots={k: list(v) for k, v in PLOTS.items()}, lairs=[r(p) for p in LAIR], lairPaths=[[r(p) for p in q] for q in paths()], roadOut=[r((0, -26)), r((0, -80))], fires=fires, nodes=NODES, edges=EDGES, doors=DOORS, gate=IDX["gate"], out=IDX["out"], props=[[n, x, y, *size[n]] for n, x, y in PROPS+[("lamp", *p) for p in LAMPS]])
     (ROOT/"data/city.js").write_text("// tools/art/city.py가 만든다. 직접 고치지 말 것(배치·도로망·몬스터 자리 좌표).\nwindow.CITY_MAP = "+json.dumps(d, separators=(",", ":"))+";\n"); print("city.js", len(NODES), "nodes", len(EDGES), "edges")
 # ---------- 지형 ----------
 def ground(dst):
@@ -154,28 +157,30 @@ def ground(dst):
     for i, (x, y) in enumerate(LAIR): p = [("bones", "campfire"), ("ruins", "rock_a"), ("rock_a", "bones"), ("ruins", "bones"), ("campfire", "rock_b"), ("bones", "ruins"), ("rock_a", "rock_b"), ("ruins", "campfire")][i]; add(p[0], x-2.9, y+1.4); add(p[1], x+1.3, y+3.0)
     for x, y in ((-36, -9), (-28, -31), (31, -26), (37, 7), (33, 28), (-26, 32)): add(r.choice(["rock_a", "rock_b"]), x, y)
     for n, sx, sy in (("crag_a", 96, 70), ("crag_b", 250, 34), ("crag_b", 6, 176), ("crag_a", 1846, 58), ("crag_b", 1690, 26), ("boat", 1800, 960), ("boat", 1560, 1046)): add(n, *upx(sx, sy))
-    (OUT/"wall_trees.json").write_text(json.dumps(wall)); img.alpha_composite(L.bake()); q = img.convert("RGB").quantize(240, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE); q.save(dst/"ground.png", optimize=True)
+    (OUT/"wall_trees.json").write_text(json.dumps(wall)); note("ground", L.items); img.alpha_composite(L.bake()); q = img.convert("RGB").quantize(240, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE); q.save(dst/"ground.png", optimize=True)
 # ---------- 스프라이트 붙이기 ----------
 CACHE = {}
 def tone(a, k, sat): a = a.astype(np.float32); L = (a@np.float32([.3, .59, .11]))[..., None]; return np.clip((L+(a-L)*sat)*k, 0, 255).astype(np.uint8)
-def spr(path):
-    if path not in CACHE:
-        f = OUT/f"{path}.png"; rgb, body = shrink(f); sh = np.asarray(Image.open(OUT/f"{path}.sh.png").convert("RGBA"))[..., 3]/255; b = np.array(finish(rgb, body, build_palette([rgb[body]], 32), None, sides="/seg" not in path))
+def spr(path, lit=""):
+    """lit=".e"이면 light.py가 렌더한 저녁빛 그림을 쓴다."""
+    if (path, lit) not in CACHE:
+        f = OUT/(f"li/{path}{lit}.png" if lit else f"{path}.png"); rgb, body = shrink(f); b = np.array(finish(rgb, body, build_palette([rgb[body]], 32), None, sides="/seg" not in path))
         if path.startswith("d2/"): b[..., :3] = tone(b[..., :3], .84 if path[3:5] in ("tr", "ol", "pi", "cy", "bu") else .9, .86)
         if path.startswith("d2/"): n = np.pad(body, 1); rim = body & ~(n[:-2, 1:-1] & n[2:, 1:-1] & n[1:-1, :-2] & n[1:-1, 2:]); b[~body] = 0; b[rim, :3] = b[rim, :3]*.62
         else: h, w = body.shape; t = path[3:]; b = np.array(pixelize.ground_in(Image.fromarray(b), len(t), (lambda x: h*.72-4+(w/2-abs(x-w/2))*.1) if t[:3] != "gat" else (lambda x: h*.72-6), .1))
-        CACHE[path] = (b, (sh > .28) & (b[..., 3] == 0))
-    return CACHE[path]
+        CACHE[path, lit] = b
+    return CACHE[path, lit]
 class Layer:
-    """본체와 그림자를 따로 모아 그림자가 겹쳐 두 번 어두워지지 않게 한다."""
-    def __init__(s): s.b = Image.new("RGBA", (W, H)); s.sh = np.zeros((H, W), bool); s.items = []
-    def add(s, path, x, y, z=0, bias=0): s.items.append((x-y+bias, path, x, y, z))
-    def bake(s):
+    """소품을 뒤에서 앞으로 쌓는다. 그림자는 시간대마다 달라서 light_sheet.py가 같은 목록(items)으로 따로 굽는다."""
+    def __init__(s, items=()): s.items = [tuple(i) for i in items]
+    def add(s, path, x, y, z=0, bias=0): s.items.append((round(x-y+bias, 3), path, round(x, 3), round(y, 3), z))
+    def bake(s, lit=""):
+        o = Image.new("RGBA", (W, H))
         for _, path, x, y, z in sorted(s.items, key=lambda t: t[0]):
-            b, sh = spr(path); h, w = sh.shape; sx, sy = px(x, y); x0, y0 = round(sx-w//2), round(sy-round(h*.72)-z); a0, b0, a1, b1 = max(0, x0), max(0, y0), min(W, x0+w), min(H, y0+h)
-            if a1 <= a0 or b1 <= b0: continue
-            s.sh[b0:b1, a0:a1] |= sh[b0-y0:b1-y0, a0-x0:a1-x0]; s.b.alpha_composite(Image.fromarray(b[b0-y0:b1-y0, a0-x0:a1-x0]), (a0, b0))
-        o = np.zeros((H, W, 4), np.uint8); o[s.sh] = SHADOW; o = Image.fromarray(o); o.alpha_composite(s.b); return o
+            b = spr(path, lit); h, w = b.shape[:2]; sx, sy = px(x, y); x0, y0 = round(sx-w//2), round(sy-round(h*.72)-z); a0, b0, a1, b1 = max(0, x0), max(0, y0), min(W, x0+w), min(H, y0+h)
+            if a1 > a0 and b1 > b0: o.alpha_composite(Image.fromarray(b[b0-y0:b1-y0, a0-x0:a1-x0]), (a0, b0))
+        return o
+def note(name, items): f = OUT/"place.json"; d = json.loads(f.read_text()) if f.exists() else {}; d[name] = items; f.write_text(json.dumps(d))
 def walls(dst):
     trees = json.loads((OUT/"wall_trees.json").read_text())  # ground()가 먼저 만든다
     for t in range(4):
@@ -184,11 +189,11 @@ def walls(dst):
         F.add(f"w2/gate_{t}", 0, -WALL, bias=.4); q = 25
         for p in ((-q, q), (-8.4, q), (8.4, q), (-q, -8.4), (-q, 8.4)): B.add(f"w2/tower_{t}", *p, bias=.1)
         for p in ((-q, -q), (q, q), (q, -q), (q, -8.4), (q, 8.4), (-13, -q), (13, -q)): F.add(f"w2/tower_{t}", *p, bias=.6)
-        for nm, l in (("back", B), ("front", F)): [l.add("d2/"+p, x, y) for sd, p, x, y in trees if sd == nm]; l.bake().save(dst/f"wall_{t}_{nm}.png", optimize=True)
+        for nm, l in (("back", B), ("front", F)): [l.add("d2/"+p, x, y) for sd, p, x, y in trees if sd == nm]; note(f"{t}_{nm}", l.items); l.bake().save(dst/f"wall_{t}_{nm}.png", optimize=True)
 def props(dst):
-    for n in {p[0] for p in PROPS}|{"scaffold", "scaffold_c"}:
-        rgb, body = shrink(OUT/f"d2/{n}.png"); sh = np.asarray(Image.open(OUT/f"d2/{n}.sh.png").convert("RGBA"))[..., 3]/255; h, w = body.shape; rgb = tone(rgb, .82 if n in ("fountain", "altar", "statue", "ruins") else .92, .62 if n == "fountain" else .85).astype(rgb.dtype)
-        im = finish(rgb, body, build_palette([rgb[body]], 32), sh if "scaffold" not in n else None); (im if "scaffold" in n else pixelize.ground_in(im, len(n), lambda x: h*.72-2)).save(dst/f"prop_{n}.png", optimize=True)
+    for n in {p[0] for p in PROPS}|{"scaffold", "scaffold_c", "lamp"}:
+        rgb, body = shrink(OUT/f"d2/{n}.png"); h, w = body.shape; rgb = tone(rgb, .82 if n in ("fountain", "altar", "statue", "ruins") else .92, .62 if n == "fountain" else .85).astype(rgb.dtype)
+        im = finish(rgb, body, build_palette([rgb[body]], 32)); (im if "scaffold" in n else pixelize.ground_in(im, len(n), lambda x: h*.72-2)).save(dst/f"prop_{n}.png", optimize=True)
 if __name__ == "__main__":
     d = Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True); w = sys.argv[2:] or ["data", "props", "ground", "walls"]
     for f in w: {"data": data, "props": lambda: props(d), "ground": lambda: ground(d), "walls": lambda: walls(d)}[f]()

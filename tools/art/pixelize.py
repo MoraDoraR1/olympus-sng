@@ -1,11 +1,12 @@
-"""렌더 결과(SS배 크기)를 픽셀아트로 바꾼다: 축소 → 공용 팔레트 → 1px 외곽선 → 단색 그림자.
+"""렌더 결과(SS배 크기)를 픽셀아트로 바꾼다: 축소 → 공용 팔레트 → 1px 외곽선 → 가장자리가 번지는 그림자.
+건물·성벽·소품의 그림자는 여기서 넣지 않는다(시간대마다 달라지므로 light_sheet.py가 따로 굽는다).
 python3 pixelize.py <그룹> <출력 폴더> [--colors N] [--no-shadow] [--no-outline]   (그룹 = out/ 아래 폴더 이름)
 팔레트는 palettes/<이름>.json 으로 고정해 두고 재사용한다(--palette 이름, --rebuild 로 다시 뽑음)."""
 import sys, os, json, argparse, numpy as np
 from PIL import Image
 from pathlib import Path
 HERE = Path(__file__).parent; OUT = Path(os.environ.get("ART_OUT", HERE/"out")); SS = 4
-INK = (54, 36, 34); SHADOW = (30, 30, 26, 100)
+INK = (54, 36, 34); SHADOW = (24, 22, 32); SHADE = 118
 
 def to_lab(c):
     c = np.asarray(c, float)/255; c = np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4)
@@ -54,7 +55,7 @@ def quant(rgb, pal):
     return pal[out].reshape(rgb.shape)
 def finish(rgb, body, pal, shadow=None, outline=True, sides=True):
     h, w = body.shape; o = np.zeros((h, w, 4), np.uint8)
-    if shadow is not None: o[(shadow > .28) & ~body] = SHADOW
+    if shadow is not None: q = blur(np.dstack([np.where(body, 1, shadow), np.ones_like(shadow)]), .8)[..., 0]; q = np.clip((q-.06)*1.1, 0, 1)*SHADE; m = ~body & (q > 3); o[m, :3] = SHADOW; o[m, 3] = q[m]
     o[body, :3] = quant(rgb, pal)[body]; o[body, 3] = 255
     if outline:
         n = np.zeros_like(body); n[1:] |= body[:-1]; n[:-1] |= body[1:]
@@ -99,7 +100,8 @@ if __name__ == "__main__":
     for f, (rgb, body) in data.items():
         sh = f.with_name(f.stem+".sh.png"); s = np.asarray(Image.open(sh).convert("RGBA"))[..., 3]/255 if sh.exists() and not a.no_shadow else None
         dst = Path(a.dst)/f.name; im = finish(rgb, body, build_palette([rgb[body]], 40) if own else pal, s, not a.no_outline)
-        if f.stem in lock: im.paste(Image.open(HERE/f"picked/{f.name}"), tuple(lock[f.stem]))  # 사용자가 고른 그림은 픽셀 그대로 쓴다
+        if f.stem in lock:  # 사용자가 고른 그림은 픽셀 그대로 쓴다(그림자만 부드러운 것으로 바꾼다)
+            k = np.array(Image.open(HERE/f"picked/{f.name}").convert("RGBA")); x, y = lock[f.stem]; k[k[..., 3] < 250] = 0; g = np.array(finish(rgb, body, pal if pal is not None else build_palette([rgb[body]], 40), s, not a.no_outline)); g[g[..., 3] == 255] = 0; im = Image.fromarray(g); im.alpha_composite(Image.fromarray(k), (x, y))
         if a.seat: cx, cy, r = (112, 152, 44) if f.stem.startswith("castle") else (72, 106, 24); im = ground_in(im, sum(map(ord, f.stem)), lambda x: cy+r-abs(x-cx)/2-14)
         save_png(im, dst); tot += dst.stat().st_size
     print(len(fs), "files", tot//1024, "KB")

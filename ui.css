@@ -60,7 +60,8 @@ input[type="range"]:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 상단바 ---------- */
 #topbar { position: fixed; inset: 0 0 auto; z-index: 30; height: var(--hud-h); padding: 0 max(12px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); display: flex; align-items: center; justify-content: space-between; gap: 20px; background: var(--bar); color: var(--on-bar); }
-.hud-who { min-width: 0; line-height: 1.3; } .hud-name { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.sky-dial { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; overflow: hidden; background: none; cursor: pointer; } .sky-dial canvas { display: block; width: 100%; height: 100%; }
+.hud-plate { display: flex; align-items: center; gap: 12px; min-width: 0; } .hud-who { min-width: 0; line-height: 1.3; } .hud-name { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 700; white-space: nowrap; }
 .account-badge { overflow: hidden; text-overflow: ellipsis; max-width: 150px; } .hud-lv { font-size: 14px; color: var(--on-gold); }
 .hud-stats { display: flex; gap: 12px; margin-top: 3px; font-size: 14px; color: var(--on-soft); white-space: nowrap; } .hud-stats .amt { margin-left: 4px; font-weight: 700; color: var(--on-bar); }
 .resources { display: flex; gap: 26px; } .resources .res { display: flex; align-items: center; gap: 10px; --sz: 40px; }
@@ -194,8 +195,8 @@ input[type="range"]:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 1320px) and (min-width: 761px) { .resources { gap: 16px; } .res .cap { display: none; } .res-body { min-width: 100px; column-gap: 8px; } #topbar { gap: 12px; padding-left: 14px; } .btn-tool { width: 48px; } .resources .res { gap: 7px; --sz: 34px; } }
 @media (max-width: 1060px) and (min-width: 761px) { .res .label, .hud-stats { display: none; } .res-body { grid-template-columns: 1fr; min-width: 62px; } .res .rate { text-align: left; } .resources .amt { font-size: 16px; } .btn-tool { width: 42px; } .btn-tool span:not(.nav-badge) { display: none; } }
 @media (max-width: 760px) {
-  #topbar { flex-wrap: wrap; align-content: center; gap: 6px 8px; padding: 0 10px; } .hud-plate { flex: 1; min-width: 0; } .hud-name { font-size: 16px; } .account-badge { max-width: 110px; } .hud-stats { gap: 9px; margin-top: 0; font-size: 13px; }
-  .btn-tool { width: 38px; min-height: 42px; --sz: 27px; } .btn-tool span:not(.nav-badge) { display: none; } .nav-badge { top: -2px; right: -2px; }
+  #topbar { flex-wrap: wrap; align-content: center; gap: 6px 8px; padding: 0 10px; } .hud-plate { flex: 1; gap: 8px; } .hud-who { overflow: hidden; } .sky-dial { width: 36px; height: 36px; } .hud-name { font-size: 16px; } .account-badge { max-width: 110px; } .hud-stats { gap: 7px; margin-top: 0; font-size: 13px; }
+  .btn-tool { width: 35px; min-height: 42px; --sz: 27px; } .btn-tool span:not(.nav-badge) { display: none; } .nav-badge { top: -2px; right: -2px; }
   .resources { order: 3; width: 100%; gap: 8px; } .resources .res { flex: 1; min-width: 0; gap: 5px; --sz: 28px; } .res-body { grid-template-columns: 1fr; min-width: 0; flex: 1; } .res .label, .res .cap, .res .rate { display: none; } .resources .amt { font-size: 15px; } .res-body .gauge { margin-top: 2px; }
   #dock { width: 100%; padding: 3px 4px env(safe-area-inset-bottom); border-radius: 0; } #dock button { flex: 1; width: auto; min-width: 0; height: 62px; padding-bottom: 7px; gap: 2px; font-size: 13px; --sz: 34px; } #dock .sep { margin: 14px 2px; }
   .map-tools { bottom: calc(var(--dock-h) + 12px + env(safe-area-inset-bottom)); right: 10px; } .log-widget { left: 10px; bottom: calc(var(--dock-h) + 12px + env(safe-area-inset-bottom)); } .log-toggle { width: 46px; padding: 0; } .log-toggle .log-label { display: none; }
@@ -210,8 +211,9 @@ input[type="range"]:disabled { opacity: .45; cursor: not-allowed; }
   .worldmap-header { padding: 8px 14px; }
   .tutorial-visual { flex-wrap: wrap; --sz: 38px; } .hero-detail { grid-template-columns: 116px minmax(0, 1fr); gap: 14px; } .lb-castle { display: none; } .engage-comp-row { grid-template-columns: 104px 1fr 40px; } .stage { min-height: 120px; }
 }
+@media (max-width: 379px) { .sky-dial { display: none; } }
 @media (max-height: 480px) {
-  #topbar { flex-wrap: nowrap; } .hud-stats, .res .label, .res .cap, .res .rate, .btn-tool span:not(.nav-badge) { display: none; } .resources { order: 0; width: auto; gap: 12px; } .resources .res { --sz: 26px; gap: 5px; } .res-body { min-width: 54px; grid-template-columns: 1fr; } .resources .amt { font-size: 15px; } .btn-tool { width: 38px; min-height: 40px; --sz: 24px; }
+  #topbar { flex-wrap: nowrap; } .sky-dial { width: 34px; height: 34px; } .hud-stats, .res .label, .res .cap, .res .rate, .btn-tool span:not(.nav-badge) { display: none; } .resources { order: 0; width: auto; gap: 12px; } .resources .res { --sz: 26px; gap: 5px; } .res-body { min-width: 54px; grid-template-columns: 1fr; } .resources .amt { font-size: 15px; } .btn-tool { width: 38px; min-height: 40px; --sz: 24px; }
   #dock { width: auto; } #dock button { width: 62px; height: 48px; flex: none; padding-bottom: 4px; gap: 0; font-size: 13px; --sz: 26px; } #dock .sep { margin: 10px 2px; } .map-tools { bottom: 12px; } .btn-icon { height: 40px; } .log-widget { bottom: 12px; } .modal { max-height: 96dvh; }
 }
 @media (prefers-reduced-motion: reduce) { .hero-card.card-fresh, .toast { animation-duration: .01s, .01s; } button { transition: none; } }

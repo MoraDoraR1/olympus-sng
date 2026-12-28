@@ -20,6 +20,20 @@
 .city-ground, .city-wall { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 .city-wall { z-index: 60; } .city-wall.front { z-index: 1000; }
 .city-layer { position: absolute; left: 0; top: 0; }
+
+/* ---------- 하늘과 빛(sky.js) ----------
+   아래에서 위로: 지형 → 저녁빛 나무 → 그림자 → 성벽·건물·사람 → 시간대 색(곱하기) → 불빛 → 구름 그늘·빛줄기 → 파티클 → 이름표.
+   이름표(1500)는 이 층들보다 위에 있어 밤에도 그대로 읽힌다 */
+.sky-layer, .sky-glow { position: absolute; left: 0; top: 0; pointer-events: none; }
+.sky-layer img, .sky-glow img, .sky-shade { position: absolute; max-width: none; pointer-events: none; }
+.sky-shade { left: 0; top: 0; width: 1920px; height: 1080px; } .sky-shade img, .sky-glow img { image-rendering: auto; }
+.sky-shade.s0 { opacity: var(--s0); } .sky-shade.s1 { opacity: var(--s1); } .sky-shade.s2 { opacity: var(--s2); }
+.sky-dusk { opacity: var(--dusk); }
+.sky-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+.sky-air, .sky-bits { position: absolute; pointer-events: none; } .sky-air { image-rendering: auto; }
+.flick { animation: flick 2.3s infinite; } .flick:nth-child(2n) { animation-duration: 3.1s; }
+@keyframes flick { 0%, 100% { opacity: 1; } 22% { opacity: .86; } 38% { opacity: .97; } 61% { opacity: .8; } 80% { opacity: .95; } }
+.sky-shift :is(.sky-shade, .sky-dusk, .sky-glow) { transition: opacity 1.4s; } .sky-shift .sky-tint { transition: background-color 1.4s; }
 .squad .unit { position: absolute; left: -22px; top: -43px; pointer-events: none; }
 /* 건물 한 채: 원점은 부지 한가운데. .plot은 자리만 잡고, 누를 수 있는 곳은 .hit(건물 모양)과 .tag뿐이다.
    .plot에 z-index를 주지 않아야 그림은 앞 성벽 아래, 이름표는 성벽 위로 따로 쌓인다 */
@@ -125,7 +139,7 @@
 @media (max-width: 760px), (max-height: 480px) {
   .tag, .wall-badge, .mline { height: 23px; padding: 0 7px; gap: 5px; font-size: 13px; } .mline + .mline { height: 32px; padding-right: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .unit, .squad .folk, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
+@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .unit, .squad .folk, .flick, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
 
 /* ---------- 여관 영입 연출(등급별 임팩트 차등) ----------
    확률표 기준 ★1~3(83%)·★4~5(16.5%)·★6~7(0.45%)·★8/까미(0.1%) 구간이 극단적으로

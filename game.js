@@ -2130,7 +2130,7 @@
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     el.style.setProperty("--z", cityDepth(x, y));
-    el.innerHTML = `<div class="hit" role="button" tabindex="0"></div><div class="icon"></div><div class="site"></div><div class="tag"></div><div class="bub"></div>`;
+    el.innerHTML = `<div class="hit" role="button" tabindex="0"></div><div class="icon"></div><div class="site"></div><div class="tag"></div><div class="bub"></div><div class="icon dusk"></div>`;
     const open = () => {
       const tile = state.tiles[def.id];
       if (tile.built) CityLife.visit(def.id); // 누른 건물로 어울리는 사람들이 모여든다
@@ -2142,7 +2142,7 @@
     el.addEventListener("click", open);
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     document.getElementById("board").appendChild(el);
-    return (plotEls[def.id] = { el, hit: el.children[0], icon: el.children[1], site: el.children[2], tag: el.children[3], bub: el.children[4] });
+    return (plotEls[def.id] = { el, hit: el.children[0], icon: el.children[1], site: el.children[2], tag: el.children[3], bub: el.children[4], dusk: el.children[5] });
   }
   function renderBoard() {
     TILE_LAYOUT.forEach((def) => {
@@ -2187,6 +2187,8 @@
       layer.appendChild(el);
     });
     CityLife.init(layer);
+    CitySky.init(document.getElementById("kingdom-stage"), (id) => plotEls[id].dusk);
+    document.getElementById("sky-dial").addEventListener("click", () => toast(CitySky.cyclePin()));
   }
   let cityPlaced = false;
   function updateCityLife() {
@@ -2197,6 +2199,10 @@
     });
     if (state.tiles.wall.built) list.push({ id: "wall", type: "성벽", tier: 1, busy: !!state.tiles.wall.upgrading });
     CityLife.sync(list, state.tiles.castle.level);
+    CitySky.sync(TILE_LAYOUT.map(({ id }) => {
+      const { type, level, built } = state.tiles[id];
+      return { id, built: !!built, pic: type ? `${BUILDING_SLUG[type]}_${spriteTier(level || 1)}` : "empty" };
+    }), state.tiles.wall.built ? spriteTier(state.tiles.wall.level) : 0);
   }
   const calmMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   // 화면 이동 방향에 맞는 걷기 그림: 아래로 가면 앞모습, 위로 가면 뒷모습, 좌우는 뒤집어 쓴다
@@ -4117,6 +4123,7 @@
     cityPan.style.transform = `translate(${snap(w / 2 - cam.x * cam.z)}px, ${snap(h / 2 - cam.y * cam.z)}px)`;
     cityPan.style.setProperty("--zoom", cam.z);
     cityPan.classList.toggle("far", cam.z < 1.2);
+    CitySky.view(cam.x - hw, cam.y - hh, 2 * hw, 2 * hh);
   }
   function setZoomStep(k, px, py) {
     const lim = camLimits();
