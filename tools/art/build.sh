@@ -8,3 +8,4 @@ python3 light_sheet.py $A  # 시간대별 그림자·저녁빛·불빛(light.py 
 python3 items_sheet.py "$ART_OUT/items" $A/ui ${PH:+"$PH"}  # PH=@iconify-json/ph의 icons.json (기호 아이콘과 icons.css를 다시 만들 때만)
 python3 worldmap.py $A/worldmap soil; python3 worldmap.py $A/worldmap sprites; python3 worldmap.py $A/worldmap scenes  # 정복 맵 땅·성·산(peaks.py 렌더)과 침략 도시 20장. sprites는 data/worldmap.js도 함께 쓴다
 python3 slash.py $A/ui/slash.webp  # 전투 칼자국
+python3 fall_sheet.py ../..  # 쓰러지는 동작 띠와 data/falls.js(fall.py 렌더가 있어야 한다)

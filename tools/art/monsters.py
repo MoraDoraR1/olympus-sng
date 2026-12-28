@@ -15,6 +15,7 @@ from mathutils import Euler
 def Euler_(r): return Euler([math.radians(x) for x in r]).to_matrix().to_4x4()
 def hero_body(**kw):
     x = {"arms/*-upperarm-shoulder-muscle-incr": 1, "arms/*-upperarm-muscle-incr": .8, "arms/*-lowerarm-muscle-incr": .9, "torso/torso-muscle-pectoral-incr": .8, "torso/torso-muscle-dorsi-incr": 1, "torso/torso-vshape-incr": .7, "legs/*-upperleg-muscle-incr": .7, "legs/*-lowerleg-muscle-incr": .7}; x.update(kw.pop("extra", {})); d = dict(muscle=1, bulk=1.6, weight=.6, prop=.7, height=.7); d.update(kw); return Body(extra=x, **d)
+LEG = {}; DROOP = [0.]*7  # 쓰러지는 동작(fall.py)이 채우는 값: 네발짐승 뼈의 추가 회전, 히드라 머리마다 처진 정도. 비어 있으면 서 있는 그림 그대로다
 def minotaur():
     begin(); b = hero_body(bulk=1.8, weight=.66, extra={"torso/torso-scale-horiz-incr": .6}); [b.size(f"wrist.{s}", 1.12) for s in "LR"]
     b.turn("spine03", x=6).turn("spine01", x=6, z=8)
@@ -44,7 +45,7 @@ def centaur():  # 사용자가 고른 첫 시안 그대로(고치지 말 것)
     begin(4.4); D = os.environ["OGA"]
     with bpy.data.libraries.load(D+"/rhorse/riggedHorse.blend") as (a, c): c.objects = ["Armature", "Plane", "BezierCurve.005"]
     arm, ho, tail = c.objects; [bpy.context.collection.objects.link(o) for o in c.objects]; k = 1.42; bn = arm.pose.bones
-    def pb(n, x=0, y=0, z=0): q = bn[n]; q.rotation_mode = "QUATERNION"; w = Matrix.Rotation(math.radians(x), 3, "X") @ Matrix.Rotation(math.radians(y), 3, "Y") @ Matrix.Rotation(math.radians(z), 3, "Z"); r = q.bone.matrix_local.to_3x3(); q.rotation_quaternion = (r.inverted() @ w @ r).to_quaternion()
+    def pb(n, x=0, y=0, z=0): q = bn[n]; x, y, z = (i+j for i, j in zip((x, y, z), LEG.get(n, (0, 0, 0)))); q.rotation_mode = "QUATERNION"; w = Matrix.Rotation(math.radians(x), 3, "X") @ Matrix.Rotation(math.radians(y), 3, "Y") @ Matrix.Rotation(math.radians(z), 3, "Z"); r = q.bone.matrix_local.to_3x3(); q.rotation_quaternion = (r.inverted() @ w @ r).to_quaternion()
     for q in bn: q.rotation_mode = "QUATERNION"; q.rotation_quaternion = (1, 0, 0, 0); q.location = (0, 0, 0)
     pb("Bone_R", -48); pb("Bone_R.001", 78); pb("Bone_R.002", 20); pb("Bone_L", 8); pb("Bone_L.003", -10); pb("Bone_L.004", 6); pb("Bone_R.003", 14); pb("Bone.003", 0, 0, 0)
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(ho.evaluated_get(dg)); mw = ho.matrix_world.copy(); W = {g.index: g.name for g in ho.vertex_groups}; neck = {v.index for v in ho.data.vertices if sum(g.weight for g in v.groups if W[g.group] in ("Bone.001", "Bone.002", "Bone.001_L", "Bone.001_R")) > .72}
@@ -76,7 +77,7 @@ def cerberus():  # 사용자가 고른 첫 시안 그대로(고치지 말 것)
     begin(4.6); D = os.environ["OGA"]
     with bpy.data.libraries.load(D+"/wolf/wolf.blend") as (a, c): c.objects = ["Armature", "Wolf"]
     arm, wo = c.objects; [bpy.context.collection.objects.link(o) for o in c.objects]; k = 4.3; bn = arm.pose.bones; arm.data.pose_position = "POSE"
-    def pb(n, x=0, y=0, z=0): q = bn[n]; w = Matrix.Rotation(math.radians(z), 3, "Z") @ Matrix.Rotation(math.radians(y), 3, "Y") @ Matrix.Rotation(math.radians(x), 3, "X"); r = q.bone.matrix_local.to_3x3(); q.rotation_mode = "QUATERNION"; q.rotation_quaternion = (r.inverted() @ w @ r).to_quaternion()
+    def pb(n, x=0, y=0, z=0): q = bn[n]; x, y, z = (i+j for i, j in zip((x, y, z), LEG.get(n, (0, 0, 0)))); w = Matrix.Rotation(math.radians(z), 3, "Z") @ Matrix.Rotation(math.radians(y), 3, "Y") @ Matrix.Rotation(math.radians(x), 3, "X"); r = q.bone.matrix_local.to_3x3(); q.rotation_mode = "QUATERNION"; q.rotation_quaternion = (r.inverted() @ w @ r).to_quaternion()
     coat = skin("#3B3236", cav=.9, var=.12, scale=3, belly=("#5B4A48", 2, -.2, -.7)); objs = []; heads = []
     def pose(yaw, pitch, jaw, x, only, s=1., roll=0):
         for q in bn: q.rotation_mode = "QUATERNION"; q.rotation_quaternion = (1, 0, 0, 0); q.location = (0, 0, 0)
@@ -336,7 +337,7 @@ def hydra():  # 일곱 머리의 늪 뱀
             for dx in (-.75, 0, .75): e = f+Vector((dx*1.2+g*.15, -1.6, -.2)); limb([f+Vector((0, 0, -.1)), f.lerp(e, .55)+Vector((0, 0, .25)), e], [.7, .46, .3], sc, 10, 10); horn_([e, e+Vector((dx*.2, -.5, .05)), e+Vector((dx*.3, -.95, -.3))], .26, "#2E2A26")
     A = [(-1.35, 10.4, 8.0), (-.95, 8.4, 12.2), (-.5, 4.8, 15.4), (0, .2, 17.4), (.5, 4.8, 15.8), (.95, 8.6, 13.0), (1.35, 11.0, 9.6)]; hm = skin("#4C7468", cav=.7, var=.12, spots=("#365A55", 1.2, .55)); 
     for i, (a, x, z) in enumerate(A):
-        sx = math.sin(a); r0 = C+Vector((sx*1.6, -1.6*math.cos(a), .8)); hd = Vector((math.copysign(x, a) if a else 0, -4.6-1.0*math.cos(a)-(i % 2)*1.1, z)); m1 = r0+Vector((sx*2.6, .6, z*.42)); m2 = Vector((hd.x*.95, hd.y+3.6, z+1.1)); d = Vector((sx*.35, -1, -.28)).normalized()
+        z += (1.3-z)*DROOP[i]; sx = math.sin(a); r0 = C+Vector((sx*1.6, -1.6*math.cos(a), .8)); hd = Vector((math.copysign(x, a) if a else 0, -4.6-1.0*math.cos(a)-(i % 2)*1.1, z)); m1 = r0+Vector((sx*2.6, .6, z*.42)); m2 = Vector((hd.x*.95, hd.y+3.6, z+1.1)); d = Vector((sx*.35, -1, -.28)).normalized()
         limb([r0, m1, m2, hd+Vector((0, 1.0, .35)), hd], [1.55, 1.2, 1.0, .85, .8], sc, 60, 18, up=(0, 1, .01)); snakehead(hd, d, s=1.5, m=hm, jaw=34, tongue=i % 2 == 0, eye="#E0B040")
         for k in range(6): t = k/5; q = m1.lerp(m2, t)+Vector((0, .95-.1*t, .35)); horn_([q, q+Vector((0, .75, .55))], .26, "#8AA08A")
         for g in (-1, 1): horn_([hd+Vector((g*.6, -.1, .8)), hd+Vector((g*.95, 1.0, 1.4)), hd+Vector((g*1.1, 2.0, 1.5))], .3, "#C9B892")

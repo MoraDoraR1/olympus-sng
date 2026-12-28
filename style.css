@@ -101,9 +101,30 @@
 .do-attack { min-height: 32px; padding: 0 13px; font-size: 14px; border-radius: 0; }
 /* 칼자국은 지나간 방향으로 잔상이 남는 그림 띠(tools/art/slash.py), 맞은 쪽은 0.2초쯤 밀리며 옅은 겹상이 남는다 */
 .slash { width: 64px; height: 64px; background: url("assets/ui/slash.webp") 0 0 / 768px 64px no-repeat; image-rendering: pixelated; animation: slash 1.1s steps(12) infinite; } @keyframes slash { to { background-position-x: -768px; } }
-.monster-card.in-battle .icon .spr, .rb-boss-icon { animation: struck 1.1s linear infinite; }
-@keyframes struck { 0%, 12%, 34%, 54%, 76%, 100% { translate: 0 0; filter: none; } 16% { translate: 5px 1px; filter: drop-shadow(-4px 0 0 rgba(255,236,200,.4)) drop-shadow(-4px 0 0 rgba(255,236,200,.22)); } 24% { translate: 3px 0; filter: drop-shadow(-2px 0 0 rgba(255,236,200,.25)); } 58% { translate: -4px 1px; filter: drop-shadow(4px 0 0 rgba(255,236,200,.4)) drop-shadow(4px 0 0 rgba(255,236,200,.22)); } 66% { translate: -2px 0; filter: drop-shadow(2px 0 0 rgba(255,236,200,.25)); } }
-.battle-clash { position: absolute; left: -32px; top: -66px; }
+/* 지도 위 전투(battle.js). 싸우는 동안 몬스터는 캔버스가 그린다 */
+.monster-card.in-battle :is(.icon, .mtag) { visibility: hidden; }
+.fight-canvas { position: absolute; z-index: 1210; pointer-events: none; image-rendering: pixelated; }
+/* 밤 색(sky-tint)을 곱하기 전에 밝혀 두면 횃불을 든 것처럼 싸움터만 살아난다 */
+.fight-glow { position: absolute; z-index: 1245; width: 460px; height: 300px; margin: -170px 0 0 -230px; pointer-events: none; mix-blend-mode: color-dodge; background: radial-gradient(closest-side, rgba(168, 134, 104, .72), rgba(140, 108, 82, .5) 45%, transparent); }
+.fight-ui { position: absolute; width: 0; height: 0; z-index: 1600; pointer-events: none; }
+.fight-bar { position: absolute; left: 0; width: 176px; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; color: var(--on-bar); font: 600 13px/1.2 var(--font-body); text-shadow: 0 1px 2px #14150F, 0 0 4px #14150F; }
+.fight-bar.army { transform: translate(-50%, 0) scale(var(--inv)); transform-origin: 50% 0; }
+.fight-bar span { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; white-space: nowrap; } .fight-bar em { font-style: normal; font-variant-numeric: tabular-nums; } .fight-bar b { font-weight: 700; }
+.fight-bar i, .battle-list .bar { position: relative; display: block; height: 7px; overflow: hidden; background: rgba(20, 21, 15, .78); box-shadow: 0 0 0 1px rgba(20, 21, 15, .8); }
+.fight-bar u, .battle-list .bar u { position: absolute; left: 0; top: 0; bottom: 0; background: #E9DDBE; transition: width .7s .25s ease-out; } .fight-bar u + u { transition: width .12s; }
+.fight-bar.foe u + u, .battle-list .foe u { background: #B5452F; } .fight-bar.army u + u, .battle-list .army u { background: #8A9A4E; } .fight-bar.army i.low u + u { background: #C98A3A; }
+.fight-ui.over .fight-bar.foe { opacity: 0; transition: opacity .4s; }
+.fight-pop { position: absolute; white-space: nowrap; font: 800 17px/1 var(--font-body); font-variant-numeric: tabular-nums; color: #FFF6DE; text-align: center; text-shadow: 0 0 2px #2A1712, 0 2px 0 #2A1712, 0 0 5px #2A1712; animation: pop 1.1s ease-out forwards; }
+.fight-pop small { display: block; margin-bottom: 3px; font-size: 13px; font-weight: 700; color: #F3D48A; } .fight-pop.crit { font-size: 25px; color: #FFD982; animation-name: pop-crit; } .fight-pop.ouch { color: #FFB6A4; font-size: 15px; } .fight-pop.ouch.strong { font-size: 20px; color: #FF9079; }
+@keyframes pop { 0% { transform: translate(-50%, -50%) scale(calc(var(--inv) * .7)); } 12% { transform: translate(-50%, -80%) scale(calc(var(--inv) * 1.12)); } 25%, 60% { transform: translate(-50%, -100%) scale(var(--inv)); opacity: 1; } 100% { transform: translate(-50%, -190%) scale(var(--inv)); opacity: 0; } }
+@keyframes pop-crit { 0% { transform: translate(-50%, -50%) scale(calc(var(--inv) * 1.9)); opacity: 0; } 12% { transform: translate(-50%, -60%) scale(calc(var(--inv) * .94)); opacity: 1; } 22%, 65% { transform: translate(-50%, -70%) scale(var(--inv)); opacity: 1; } 100% { transform: translate(-50%, -130%) scale(var(--inv)); opacity: 0; } }
+.fight-end { position: absolute; left: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; white-space: nowrap; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; color: var(--on-bar); font: 700 15px/1.2 var(--font-body); --sz: 20px; text-shadow: 0 1px 2px #14150F, 0 0 6px #14150F, 0 0 10px #14150F; animation: end-in .35s ease-out; }
+.fight-end b { font-size: 32px; font-weight: 800; letter-spacing: .04em; color: #F6DF9E; } .fight-end.lose b { color: #F0A08C; } @keyframes end-in { from { opacity: 0; translate: 0 10px; } }
+/* 전황판: 진행 중인 전투를 한 줄씩. 누르면 그 자리로 간다 */
+.battle-list { position: absolute; left: max(12px, env(safe-area-inset-left)); top: calc(var(--hud-h, 72px) + 12px); z-index: 20; display: flex; flex-direction: column; gap: 6px; width: 250px; cursor: default; }
+.battle-list button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: 6px; border: 0; text-align: left; color: var(--on-bar); background: rgba(30, 32, 25, .92); box-shadow: none; } .battle-list button:hover { background: #33362A; } .battle-list .far-fight { cursor: default; padding-left: 8px; } .battle-list .far-fight:hover { background: rgba(30, 32, 25, .92); }
+.battle-list .who { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.2; } .battle-list b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .battle-list em { font-style: normal; color: var(--on-soft); } .battle-list .bar { height: 5px; } .battle-list .left { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.battle-list .shot { position: relative; flex: none; width: 96px; height: 54px; overflow: hidden; border-radius: 3px; } .battle-list .shot .city-view { width: 96px; height: 54px; object-fit: cover; image-rendering: auto; } .battle-list .shot .slash { position: absolute; left: 16px; top: -5px; }
 .squad { position: absolute; left: 0; top: 0; z-index: 1200; transition: translate 1s linear; pointer-events: none; }
 .squad .folk { transition: translate .4s linear; animation: folk-walk .56s steps(4) infinite; } .squad .folk.bk { background-position-y: -46px; } .squad .folk:nth-child(2n) { animation-delay: -.3s; }
 @keyframes folk-walk { to { background-position-x: -176px; } }
@@ -140,7 +161,7 @@
 @media (max-width: 760px), (max-height: 480px) {
   .tag, .wall-badge, .mline { height: 23px; padding: 0 7px; gap: 5px; font-size: 13px; } .mline + .mline { height: 32px; padding-right: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .slash, .rb-boss-icon, .unit, .squad .folk, .flick, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
+@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .slash, .fight-pop, .unit, .squad .folk, .flick, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
 @media (prefers-reduced-motion: reduce) { .slash { background-position-x: -128px; } }
 
 /* ---------- 여관 영입 연출(등급별 임팩트 차등) ----------

@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#24261F" />
 <title>올림포스 도시</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8F%9B%EF%B8%8F</text></svg>" />
-<link rel="stylesheet" href="assets/fonts/pretendard/pretendard.css?v=14" />
-<link rel="stylesheet" href="assets/ui/icons.css?v=14" />
-<link rel="stylesheet" href="ui.css?v=14" />
-<link rel="stylesheet" href="style.css?v=14" />
+<link rel="stylesheet" href="assets/fonts/pretendard/pretendard.css?v=15" />
+<link rel="stylesheet" href="assets/ui/icons.css?v=15" />
+<link rel="stylesheet" href="ui.css?v=15" />
+<link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
   <header id="topbar">
@@ -59,6 +59,7 @@
         <div class="wall-frame" id="wall-frame"><span class="wall-badge" id="wall-badge" role="button" tabindex="0"></span></div>
       </div>
     </div>
+    <div class="battle-list" id="battle-list" hidden></div>
     <div class="map-tools">
       <button id="btn-zoom-in" class="btn-icon" title="확대" aria-label="확대"><i class="ic ic-plus"></i></button>
       <button id="btn-zoom-out" class="btn-icon" title="축소" aria-label="축소"><i class="ic ic-minus"></i></button>
@@ -279,14 +280,6 @@
     </div>
   </div>
 
-  <!-- 레이드 전투 팝업 — 진군 없이 곧장 전투 연출 + 완료 즉시 결과(승패/보상) 표시 -->
-  <div class="modal-overlay" id="modal-raid-battle" hidden>
-    <div class="modal modal-narrow">
-      <button class="modal-close" data-close aria-label="닫기"><i class="ic ic-x"></i></button>
-      <div id="raid-battle-modal-body"></div>
-    </div>
-  </div>
-
   <!-- 침략 모달 — 월드맵 성(NPC 20개), 정복(PvP) 맵과 별개인 PvE 침공 대상 -->
   <div class="modal-overlay" id="modal-worldcastles" hidden>
     <div class="modal modal-wide">
@@ -353,13 +346,15 @@
   </div>
 
   <script src="data/heroes.js"></script>
-  <script src="data/city.js?v=14"></script>
-  <script src="icons.js?v=14"></script>
-  <script src="citylife.js?v=14"></script>
-  <script src="data/citylight.js?v=14"></script>
-  <script src="sky.js?v=14"></script>
-  <script src="data/worldmap.js?v=14"></script>
-  <script src="worldmap.js?v=14"></script>
-  <script src="game.js?v=14"></script>
+  <script src="data/city.js?v=15"></script>
+  <script src="icons.js?v=15"></script>
+  <script src="citylife.js?v=15"></script>
+  <script src="data/falls.js?v=15"></script>
+  <script src="battle.js?v=15"></script>
+  <script src="data/citylight.js?v=15"></script>
+  <script src="sky.js?v=15"></script>
+  <script src="data/worldmap.js?v=15"></script>
+  <script src="worldmap.js?v=15"></script>
+  <script src="game.js?v=15"></script>
 </body>
 </html>

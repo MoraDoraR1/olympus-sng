@@ -1150,11 +1150,9 @@
     });
     state.armies.forEach((army, idx) => {
       if (!army.mission) return;
+      if (army.mission.phase === "battle") return battleSecond(idx);
       army.mission.timeLeft -= 1;
-      if (army.mission.timeLeft <= 0) {
-        if (army.mission.phase === "march") startBattle(idx);
-        else resolveBattle(idx);
-      }
+      if (army.mission.timeLeft <= 0) startBattle(idx);
     });
     if (simulating) return;
     renderTopbar();
@@ -1180,7 +1178,6 @@
       openBuildingModal(openBuildingTileId);
     }
     if (!document.getElementById("modal-raid").hidden) renderRaidModal();
-    if (!document.getElementById("modal-raid-battle").hidden) renderRaidBattleModal();
     if (!document.getElementById("modal-inventory").hidden) renderInventoryModal();
     updateQuestBadge();
     updateMailBadge();
@@ -1810,6 +1807,51 @@
     else if (ratio >= 1.0) { label = "적절"; cls = "moderate"; }
     return { win: ratio >= 1, ratio, label, cls, army };
   }
+  // 실시간 판정 — 1초마다 서로의 공격이 체력을 깎고, 먼저 0이 되는 쪽이 진다.
+  // 초당 피해와 제한 시간은 예상 판정(computeVerdict)과 같은 값을 쓰므로 "적절" 이상이면 반드시 이긴다.
+  // 타격마다 세기가 흔들리지만 흔들림의 합이 0이 되도록 잡아서 끝까지 싸운 총량은 변하지 않는다.
+  const MIN_BATTLE_SECONDS = 6; // 압도적인 전투도 이만큼은 보여 준다(그만큼 서로의 공격도 느려진다)
+  const MAX_WIN_LOSS = 0.6; // 이길 수 있는 전투에서 잃는 병사는 60%를 넘지 않는다
+  function battleRates(v, enemy, duration) {
+    const toFoe = v.ratio / duration;
+    const pace = Math.min(1, 1 / (MIN_BATTLE_SECONDS * toFoe));
+    return { foe: toFoe * pace, army: (Math.max(1, enemy.atk - v.army.def * 0.3) / Math.max(1, v.army.hp)) * pace };
+  }
+  function battleForecast(v, enemy, duration) {
+    const rate = battleRates(v, enemy, duration);
+    const seconds = Math.min(duration, Math.ceil(1 / (v.win ? rate.foe : Math.max(rate.army, 1e-9)) - 1e-6));
+    return { seconds, loss: v.win ? Math.min(MAX_WIN_LOSS, rate.army * (1 / rate.foe)) : Math.min(1, rate.army * duration) };
+  }
+  function battleSecond(squadIdx) {
+    const army = state.armies[squadIdx], m = army.mission;
+    const enemy = findEnemy(m.kind, m.targetId);
+    if (!enemy) { army.mission = null; return; }
+    const v = computeVerdict(army.heroIds, m.comp, enemy, m.battleDuration);
+    const rate = battleRates(v, enemy, m.battleDuration);
+    if (typeof m.foe !== "number") { // 예전 저장에서 싸우던 중이었다면 지난 시간만큼 깎고 이어 간다
+      const past = Math.max(0, m.battleDuration - m.timeLeft);
+      Object.assign(m, { foe: Math.max(0.01, 1 - rate.foe * past), army: Math.max(v.win ? 1 - MAX_WIN_LOSS : 0.01, 1 - rate.army * past), sway: [0, 0] });
+    }
+    m.timeLeft -= 1;
+    const heroes = army.heroIds.filter(Boolean), final = m.timeLeft <= 0;
+    const swing = (i, burst) => {
+      const to = final ? 0 : Math.random() < 0.2 && burst ? 0.42 : Math.random() * 0.6 - 0.32;
+      const k = 1 + to - m.sway[i];
+      m.sway[i] = to;
+      return k;
+    };
+    const kFoe = swing(0, heroes.length > 0), kArmy = swing(1, true);
+    const foe = Math.max(0, m.foe - rate.foe * kFoe), left = Math.max(v.win ? 1 - MAX_WIN_LOSS : 0, m.army - rate.army * kArmy);
+    const hitFoe = Math.max(1, Math.round((m.foe - foe) * enemy.hp)), men = totalDeployedTroops(m.comp);
+    const lost = men ? Math.round(men * m.army) - Math.round(men * left) : 0;
+    m.foe = foe < 1e-9 ? 0 : foe;
+    m.army = left < 1e-9 ? 0 : left;
+    if (!simulating) {
+      const crit = kFoe > 1.34, hero = crit && heroes.length ? HERO_BY_ID[heroes[Math.floor(Math.random() * heroes.length)]] : null;
+      BattleStage.beat(squadIdx, { foe: m.foe, army: m.army, hitFoe, lost: lost ? `-${lost.toLocaleString()}명` : "", crit, hero: hero ? hero.name : "", strong: kArmy > 1.34 });
+    }
+    if (m.foe <= 0 || m.army <= 0 || final) resolveBattle(squadIdx);
+  }
   function squadIsFree(idx) { return !state.armies[idx].mission; }
   // 몬스터/월드맵 성 공용 타깃 조회: mission.kind에 따라 실제 적 스탯 객체를 찾아준다.
   function findEnemy(kind, targetId) {
@@ -1849,12 +1891,10 @@
     army.lastComp = { ...comp };
     closeModal("modal-monster");
     if (kind === "raid") {
-      // 레이드는 진군 없이 곧장 전투로 들어간다 — 전용 팝업이 그 자리에서 전투 연출과
-      // 결과를 바로 보여주므로, 다른 원정처럼 도착을 기다릴 이유가 없다.
+      // 레이드 보스는 성문 앞 큰길에 나타나므로 진군 없이 곧장 싸운다. 지도도 그 자리로 옮긴다.
       const battleDuration = battleDurationFor(enemy.level, true);
-      army.mission = { kind, targetId, comp, phase: "battle", timeLeft: battleDuration, battleDuration };
-      toast(`⚔️ 부대 ${squadIdx + 1} 전투 시작! → ${enemy.name}(Lv.${enemy.level})`);
-      openRaidBattleModal(squadIdx);
+      army.mission = { kind, targetId, comp, phase: "battle", timeLeft: battleDuration, battleDuration, foe: 1, army: 1, sway: [0, 0] };
+      watchBattle(squadIdx);
     } else {
       const marchTime = kind === "castle" ? 8 + enemy.level : 5 + Math.round(enemy.level / 3) + (enemy.elite ? 5 : 0);
       army.mission = { kind, targetId, comp, phase: "march", timeLeft: marchTime, marchTime };
@@ -1873,15 +1913,19 @@
     mission.phase = "battle";
     mission.battleDuration = battleDurationFor(enemy.level, !!enemy.elite);
     mission.timeLeft = mission.battleDuration;
+    Object.assign(mission, { foe: 1, army: 1, sway: [0, 0] });
+  }
+  function bonusHTML(bossId) {
+    const r = RAID_BOSSES.find((b) => b.id === bossId).reward;
+    return ` 🧩${r.shards} 🎫★${r.ticketRarity}+ ${r.ticketCount}장`;
   }
   function resolveBattle(squadIdx) {
     const army = state.armies[squadIdx];
     const mission = army.mission;
     const enemy = findEnemy(mission.kind, mission.targetId);
     if (!enemy) { army.mission = null; return; }
-    const verdict = computeVerdict(army.heroIds, mission.comp, enemy, mission.battleDuration);
-    const dmgToArmy = Math.max(1, enemy.atk - verdict.army.def * 0.3) * mission.battleDuration;
-    const lossRatio = verdict.win ? Math.min(0.6, dmgToArmy / Math.max(1, verdict.army.hp)) : Math.min(1, dmgToArmy / Math.max(1, verdict.army.hp));
+    const verdict = { win: mission.foe <= 0 };
+    const lossRatio = verdict.win ? Math.min(MAX_WIN_LOSS, 1 - mission.army) : 1 - mission.army;
     let totalLost = 0;
     Object.entries(mission.comp).forEach(([key, count]) => {
       const lost = Math.round(count * lossRatio);
@@ -1913,26 +1957,27 @@
         state.dailyQuests.progress.monstersKilled += 1;
       }
       Object.entries(reward).forEach(([r, v]) => addRes(r, v));
-      toast(`⚔️ 부대 ${squadIdx + 1}: ${enemy.name}(Lv.${enemy.level}) 처치!${totalLost > 0 ? ` 병사 ${totalLost}명 손실.` : ""} 보상: ${costText(reward)}${bonusMsg}`);
+      if (!battleWatched(mission)) toast(`⚔️ 부대 ${squadIdx + 1}: ${enemy.name}(Lv.${enemy.level}) 처치!${totalLost > 0 ? ` 병사 ${totalLost}명 손실.` : ""} 보상: ${costText(reward)}${bonusMsg}`);
       logEvent(`⚔️ 부대 ${squadIdx + 1} 승리! ${enemy.name}(Lv.${enemy.level}) 처치, 보상 ${costText(reward)}${bonusMsg}`, "battle-win");
       if (mission.kind === "monster") {
         const slot = state.monsters.find((s) => s.id === mission.targetId);
         if (slot) { slot.monster = null; slot.respawnTimer = 8 + Math.floor(Math.random() * 8); }
       }
     } else {
-      toast(`💀 부대 ${squadIdx + 1}: ${enemy.name}(Lv.${enemy.level})에게 패배했습니다. 병사 ${totalLost}명 손실, 전과 없음.`);
+      if (!battleWatched(mission)) toast(`💀 부대 ${squadIdx + 1}: ${enemy.name}(Lv.${enemy.level})에게 패배했습니다. 병사 ${totalLost}명 손실, 전과 없음.`);
       logEvent(`💀 부대 ${squadIdx + 1} 패배… ${enemy.name}(Lv.${enemy.level})에게 패배`, "battle-lose");
     }
-    // 레이드 전투 팝업이 이 부대를 추적 중이면 결과를 그 팝업에도 바로 반영해, 팝업을
-    // 보고 있는 자리에서 승패·보상을 즉시 확인할 수 있게 한다(팝업을 닫아둔 경우에도
-    // 위 toast/logEvent로는 항상 알림이 간다).
-    if (mission.kind === "raid" && raidBattleSquadIdx === squadIdx) {
-      raidBattleResult = { win: verdict.win, enemy, reward, bonusMsg, totalLost };
+    if (!simulating) {
+      const won = Object.entries(reward).filter(([, v]) => v > 0);
+      BattleStage.end(squadIdx, {
+        win: verdict.win, foe: mission.foe, army: mission.army, men: totalLost ? `병사 ${totalLost.toLocaleString()}명 손실` : "손실 없음",
+        html: verdict.win ? costHTML(Object.fromEntries(won)) + (mission.kind === "raid" ? bonusHTML(mission.targetId) : "") : "",
+        done: () => { if (!simulating) renderMonsterArea(); },
+      });
     }
     army.mission = null;
     renderMonsterArea();
     renderWorldMap();
-    if (!document.getElementById("modal-raid-battle").hidden) renderRaidBattleModal();
     save();
   }
 
@@ -2184,6 +2229,7 @@
       layer.appendChild(el);
     });
     CityLife.init(layer);
+    BattleStage.init(document.getElementById("march-layer"));
     CitySky.init(document.getElementById("kingdom-stage"), (id) => plotEls[id].dusk);
     document.getElementById("sky-dial").addEventListener("click", () => toast(CitySky.cyclePin()));
   }
@@ -2584,9 +2630,9 @@
     const idx = state.armies.findIndex((a) => a.mission && a.mission.targetId === slotId);
     return idx;
   }
-  function pointOnPath(path, t) {
+  function pointOnPath(path, t, stop = 0) {
     const seg = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], (p[1] - path[i][1]) * 2));
-    let left = Math.max(0, Math.min(1, t)) * seg.reduce((a, b) => a + b, 0);
+    let left = Math.max(0, Math.min(1, t)) * (seg.reduce((a, b) => a + b, 0) - stop);
     for (let i = 0; i < seg.length; i++) {
       if (left <= seg[i] || i === seg.length - 1) {
         const k = Math.min(1, left / seg[i]), a = path[i], b = path[i + 1];
@@ -2594,10 +2640,6 @@
       }
       left -= seg[i];
     }
-  }
-  // 전투 팝업에서 쓰는 병사 3인 대형
-  function marchingSquadHTML() {
-    return `<i class="unit u-hoplite mir"></i><i class="unit u-hoplite mir"></i><i class="unit u-hoplite mir"></i>`;
   }
   // 진군 중인 부대: 성문에서 목적지까지 길을 따라 걷는다(1초마다 위치를 바꾸고 CSS가 사이를 잇는다)
   const marchEls = {};
@@ -2611,7 +2653,7 @@
         if (marchEls[idx]) { marchEls[idx].remove(); delete marchEls[idx]; }
         return;
       }
-      const at = pointOnPath(path, 1 - m.timeLeft / Math.max(1, m.marchTime));
+      const at = pointOnPath(path, 1 - m.timeLeft / Math.max(1, m.marchTime), m.kind === "castle" ? 0 : 70);
       let el = marchEls[idx];
       if (!el) {
         el = marchEls[idx] = document.createElement("div");
@@ -2647,15 +2689,15 @@
       const view = monsterEls[idx] || createMonsterCard(idx);
       const m = slot.monster;
       if (!m) {
-        setClass(view.el, "monster-card waiting");
+        setClass(view.el, "monster-card waiting" + (BattleStage.on(slot.id) ? " in-battle" : ""));
         setHTML(view.icon, "");
         setHTML(view.tag, `<div class="mstatus">🌫️ ${formatTimer(slot.respawnTimer)}</div>`);
         return;
       }
       const attackingIdx = squadAttackingSlot(slot.id);
       const mission = attackingIdx >= 0 ? state.armies[attackingIdx].mission : null;
-      setClass(view.el, "monster-card" + (m.elite ? " elite" : "") + (mission ? (mission.phase === "battle" ? " in-battle" : " targeted") : ""));
-      setHTML(view.icon, monsterIconHTML(m.key) + (mission && mission.phase === "battle" ? `<div class="battle-clash slash"></div>` : ""));
+      setClass(view.el, "monster-card" + (m.elite ? " elite" : "") + (mission ? (mission.phase === "battle" ? " in-battle" : " targeted") : BattleStage.on(slot.id) ? " in-battle" : ""));
+      setHTML(view.icon, monsterIconHTML(m.key));
       const revealed = monsterInfoRevealed(m.level);
       const head = `<div class="mline"><span class="mlevel">${revealed || mission ? `Lv.${m.level}` : "Lv.?"}</span><span class="mname">${m.name}</span></div>`;
       setHTML(view.tag, mission
@@ -2663,6 +2705,62 @@
         : `${head}<div class="mline"><span class="mrecommend" title="${revealed ? "권장 전투력" : ""}">${revealed ? `🎯${formatNum(m.atk + m.def + m.hp)}` : `🔭 감시탑 Lv.${requiredWatchLevelFor(m.level)}`}</span><button class="do-attack">공격</button></div>`);
     });
     renderMarches();
+    renderBattles();
+  }
+
+  // ---------- 지도 위 전투 ----------
+  // 몬스터는 제 서식지에서, 레이드 보스는 성문 앞 큰길에서 싸운다(동작은 battle.js). 성 침략은 지도 밖이라 전황판에만 나온다.
+  const RAID_FIELD = [214, 892];
+  function battleSpot(m) {
+    if (m.kind === "raid") return { x: RAID_FIELD[0], y: RAID_FIELD[1], from: [0.86, -0.42] };
+    const i = state.monsters.findIndex((s) => s.id === m.targetId);
+    if (m.kind !== "monster" || !LAIR_PX[i]) return null;
+    const [a, b] = LAIR_PATHS[i].slice(-2), d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+    return { x: LAIR_PX[i][0], y: LAIR_PX[i][1], from: [(a[0] - b[0]) / d, (a[1] - b[1]) / d] };
+  }
+  function renderBattles() {
+    const list = state.armies.map((army, key) => ({ army, key, m: army.mission })).filter(({ m }) => m && m.phase === "battle").map(({ army, key, m }) => {
+      const enemy = findEnemy(m.kind, m.targetId);
+      if (!enemy) return null;
+      const men = totalDeployedTroops(m.comp), army1 = typeof m.army === "number" ? m.army : 1;
+      return { key, id: m.targetId, kind: m.kind, raid: m.kind === "raid", big: m.kind === "raid", art: enemy.key, level: enemy.level, name: `Lv.${enemy.level} ${enemy.name}`, squad: `부대 ${key + 1}`,
+        men: men ? `${Math.round(men * army1).toLocaleString()} / ${men.toLocaleString()}명` : "영웅만 출전", time: formatTimer(m.timeLeft), elapsed: m.battleDuration - m.timeLeft, crowd: men < 10 ? 4 : men < 50 ? 7 : men < 300 ? 11 : 14,
+        foe: typeof m.foe === "number" ? m.foe : 1, army: army1, ...battleSpot(m) };
+    }).filter(Boolean);
+    BattleStage.sync(list.filter((b) => b.x));
+    renderBattleList(list.filter((b) => !battleInView({ kind: b.kind, targetId: b.id }))); // 눈앞의 전투는 지도 위 체력 막대로 충분하다
+  }
+  function renderBattleList(list) {
+    const wrap = document.getElementById("battle-list");
+    wrap.hidden = !list.length;
+    while (wrap.children.length > list.length) wrap.lastChild.remove();
+    list.forEach((b, i) => {
+      const row = wrap.children[i] || wrap.appendChild(document.createElement("button"));
+      row.type = "button";
+      const still = b.kind === "castle";
+      setClass(row, still ? "far-fight" : "");
+      if (row._key !== `${b.key}:${b.id}`) {
+        row._key = `${b.key}:${b.id}`;
+        row.innerHTML = `${still ? `<span class="shot">${worldCastleIconHTML(b.level, b.name)}<span class="slash"></span></span>` : ""}<span class="who"><b>${b.name}</b><i class="bar foe"><u></u></i><em>${b.squad}</em><i class="bar army"><u></u></i></span><span class="left"></span>`;
+        row.onclick = still ? null : () => watchBattle(b.key);
+      }
+      row.querySelector(".foe u").style.width = `${b.foe * 100}%`;
+      row.querySelector(".army u").style.width = `${b.army * 100}%`;
+      setHTML(row.querySelector(".left"), b.time);
+    });
+  }
+  // 지금 화면에서 그 싸움을 보고 있는가 — 보고 있으면 결과가 지도 위에 뜨므로 알림을 따로 띄우지 않는다
+  const battleWatched = (m) => !simulating && !document.hidden && !document.querySelector(".modal-overlay:not([hidden])") && battleInView(m);
+  function battleInView(m) {
+    const at = battleSpot(m), view = document.getElementById("city-viewport");
+    if (!at || view.hidden) return false;
+    return Math.abs(at.x - cam.x) < view.clientWidth / 2 / cam.z - 30 && Math.abs(at.y - cam.y) < view.clientHeight / 2 / cam.z - 50;
+  }
+  function watchBattle(squadIdx) {
+    const m = state.armies[squadIdx] && state.armies[squadIdx].mission, at = m && battleSpot(m);
+    if (!at) return;
+    if (document.getElementById("city-viewport").hidden) showScreen("city");
+    moveCamTo(at.x, at.y - 24);
   }
 
   // ---------- 교전 팝업(몬스터/월드맵 성 공용, 부대 선택 + 판정) ----------
@@ -2686,7 +2784,7 @@
       <div class="modal-cols">
         <div class="col narrow">
           <div class="stage foe${kind === "castle" ? " city" : ""}">${enemyIconHTML(kind, enemy)}</div>
-          <p><span id="verdict-badge" class="verdict-badge">-</span></p>
+          <p><span id="verdict-badge" class="verdict-badge">-</span> <small id="verdict-note"></small></p>
           ${revealed ? combatStatsHTML(enemy, true) : `<p>감시탑 Lv.${requiredWatchLevelFor(enemy.level)} 이상이면 능력치가 보입니다.</p>`}
           ${kind === "castle" ? `<p>승리 시 이 성이 그동안 모은 자원을 전부 획득합니다: ${costText(enemy.bank && Object.fromEntries(Object.entries(enemy.bank).filter(([, v]) => v >= 1).map(([k, v]) => [k, Math.round(v)])))}</p>` : ""}
           ${kind === "monster"
@@ -2764,7 +2862,9 @@
       const heroIds = state.armies[engageSquadIdx].heroIds;
       const v = computeVerdict(heroIds, comp, enemy, duration);
       const badge = document.getElementById("verdict-badge");
+      const f = battleForecast(v, enemy, duration), men = totalDeployedTroops(comp);
       badge.textContent = `예상: ${v.label}`;
+      document.getElementById("verdict-note").textContent = kind !== "monster" || monsterInfoRevealed(enemy.level) ? `약 ${f.seconds}초${men ? ` · 병사 손실 약 ${Math.round(men * f.loss).toLocaleString()}명` : ""}` : "";
       badge.className = "verdict-badge " + v.cls;
     };
     wrap.querySelectorAll(".ec-input").forEach((inp) => inp.addEventListener("input", updateVerdict));
@@ -2779,7 +2879,7 @@
       // 레이드는 진군 없이 곧장 전투로 들어가므로 phase는 사실상 항상 "battle"이다 —
       // 업데이트 전에 이미 진군 중이던 저장 데이터만 예외적으로 "진군 중"으로 보일 수 있다.
       const phaseLabel = mission.phase === "march" ? "진군 중" : "전투 중";
-      return `<button class="raid-status inprogress" data-reopen-battle="${attackingIdx}">부대 ${attackingIdx + 1} ${phaseLabel} ${formatTimer(mission.timeLeft)}</button>`;
+      return `<button class="raid-status inprogress" data-reopen-battle="${attackingIdx}">부대 ${attackingIdx + 1} ${phaseLabel} ${formatTimer(mission.timeLeft)} · 보러 가기</button>`;
     }
     if (!raidBossUnlocked(boss)) {
       const prevName = RAID_BOSSES.find((b) => b.id === boss.requires)?.name || "";
@@ -2825,7 +2925,7 @@
     body.querySelectorAll("[data-reopen-battle]").forEach((btn) => {
       btn.addEventListener("click", () => {
         closeModal("modal-raid");
-        openRaidBattleModal(Number(btn.dataset.reopenBattle));
+        watchBattle(Number(btn.dataset.reopenBattle));
       });
     });
   }
@@ -2833,70 +2933,6 @@
     renderRaidModal();
     openModal("modal-raid");
   });
-
-  // ---------- 레이드 전투 팝업 ----------
-  // 레이드는 진군이 없어 dispatchSquad 직후 곧장 이 팝업을 띄운다. 팝업이 열려 있는 동안은
-  // tick()이 매초 renderRaidBattleModal()을 다시 불러 카운트다운을 갱신하고, resolveBattle()이
-  // 이 부대를 처치하면 같은 팝업 안에서 곧바로 승패/보상 결과 화면으로 전환된다.
-  let raidBattleSquadIdx = null;
-  let raidBattleResult = null;
-  function openRaidBattleModal(squadIdx) {
-    raidBattleSquadIdx = squadIdx;
-    raidBattleResult = null;
-    // renderRaidBattleModal()은 "숨겨진 동안은 그린다"는 헛수고를 막으려고 hidden 여부부터
-    // 확인한다 — 그래서 openModal보다 먼저 부르면 그 첫 렌더가 그냥 조용히 건너뛰어져
-    // 팝업이 뜬 직후 최대 1초(다음 tick)간 비어 보인다. 반드시 openModal 다음에 그린다.
-    openModal("modal-raid-battle");
-    renderRaidBattleModal();
-  }
-  function renderRaidBattleModal() {
-    const overlay = document.getElementById("modal-raid-battle");
-    if (overlay.hidden || raidBattleSquadIdx === null) return;
-    const body = document.getElementById("raid-battle-modal-body");
-    if (raidBattleResult) {
-      const r = raidBattleResult;
-      body.innerHTML = `
-        <div class="rb-result ${r.win ? "win" : "lose"}">
-          <div class="rb-result-icon">${r.win ? "🏆" : "💀"}</div>
-          <div class="rb-result-title">${r.win ? "승리!" : "패배…"}</div>
-          <div class="rb-result-enemy">${r.enemy.name} (Lv.${r.enemy.level})</div>
-          <div class="rb-result-rewards">${r.win ? `보상: ${costText(r.reward)}${r.bonusMsg}` : "전과 없음"}</div>
-          <div class="rb-result-loss ${r.totalLost > 0 ? "" : "ok"}">${r.totalLost > 0 ? `병사 ${r.totalLost}명 손실` : "병력 손실 없음"}</div>
-          <button id="rb-close">확인</button>
-        </div>
-      `;
-      body.querySelector("#rb-close").addEventListener("click", () => closeModal("modal-raid-battle"));
-      return;
-    }
-    const army = state.armies[raidBattleSquadIdx];
-    if (!army || !army.mission || army.mission.kind !== "raid") {
-      // 팝업이 열린 채로 다른 경로(오프라인 진행 등)로 이미 정리된 경우를 위한 안전망
-      closeModal("modal-raid-battle");
-      return;
-    }
-    const mission = army.mission;
-    const boss = RAID_BOSSES.find((b) => b.id === mission.targetId);
-    const total = mission.battleDuration || 1;
-    const progress = Math.min(1, Math.max(0, 1 - mission.timeLeft / total));
-    body.innerHTML = `
-      <div class="rb-arena">
-        <div class="rb-side mine">
-          <div class="rb-squad">${marchingSquadHTML()}</div>
-          <div class="rb-label">부대 ${raidBattleSquadIdx + 1}</div>
-        </div>
-        <div class="rb-vs">
-          <div class="rb-clash slash"></div>
-          <div class="rb-timer">${formatTimer(mission.timeLeft)}</div>
-          <div class="rb-progress"><div class="rb-progress-fill" style="width:${Math.round(progress * 100)}%"></div></div>
-        </div>
-        <div class="rb-side enemy">
-          <div class="rb-boss-icon">${monsterIconHTML(boss.key)}</div>
-          <div class="rb-label">${boss.name}</div>
-        </div>
-      </div>
-      <div class="rb-caption">전투 중…</div>
-    `;
-  }
 
   // ---------- 침략(월드맵 성 NPC 20개, PvE) ----------
   // "정복"(btn-worldmap/#screen-worldmap)이 실제 플레이어끼리 겨루는 PvP 맵으로 개편되며
@@ -4058,6 +4094,20 @@
     applyCam();
   }
   const zoomStep = () => Math.round(cam.z * deviceRatio());
+  // 지도를 (x, y)로 부드럽게 옮긴다. 그 사이 손을 대면 멈춘다
+  let camTrip = 0;
+  function moveCamTo(x, y) {
+    cancelAnimationFrame(camTrip);
+    const x0 = cam.x, y0 = cam.y, t0 = performance.now(), ms = calmMotion.matches ? 1 : 520;
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - t0) / ms)), k = t * t * (3 - 2 * t);
+      cam.x = x0 + (x - x0) * k;
+      cam.y = y0 + (y - y0) * k;
+      applyCam();
+      if (t < 1) camTrip = requestAnimationFrame(step);
+    };
+    camTrip = requestAnimationFrame(step);
+  }
   function resetCam() {
     const lim = camLimits();
     const want = Math.min(lim.w, lim.h * 1.6) < 620 ? 1.34 : 2;
@@ -4078,6 +4128,7 @@
     cityView.addEventListener("pointerdown", (e) => {
       if (e.button) return;
       cancelAnimationFrame(glide);
+      cancelAnimationFrame(camTrip);
       pointers.set(e.pointerId, local(e));
       if (pointers.size === 1) { moved = false; vx = vy = 0; }
       if (pointers.size === 2) {
