@@ -5,7 +5,7 @@ from kit import *
 def pad(t, s=4.0):
     """모든 건물이 공유하는 발판. 등급이 오르면 흙 -> 판석 -> 대리석."""
     if t == 1:
-        box(0, 0, -.06, s, s, .1, "dirt", .06); [blob(random.uniform(-s/2, s/2), sg*s/2 if k else random.uniform(-s/2, s/2), 0, random.uniform(.2, .4), "dirt", (1, 1, .1), .2, 1, 2, i) for i, (sg, k) in enumerate([(1, 1), (-1, 1), (1, 1), (-1, 1), (1, 0), (-1, 0)])]
+        box(0, 0, -.06, s, s, .1, "dirt", .06)
     elif t == 2:
         box(0, 0, 0, s, s, .1, "stoneD", .04); n = round(s/.66)
         for i in range(n):
@@ -319,9 +319,8 @@ def empty(t):
 
 ALL = {f.__name__: f for f in (castle, tavern, barracks, farm, lumber, quarry, storage, academy, defense, watch)}
 if __name__ == "__main__":
-    px = int(os.environ.get("PX", "560")); sm = int(os.environ.get("SPP", "40"))
     names = argv() or [f"{n}_{t}" for n in ALL for t in (1, 2, 3)] + ["empty"]
-    for nm in names:
+    for nm in shard(names):
         reset(); k, _, t = nm.partition("_")
         (empty(1) if k == "empty" else ALL[k](int(t)))
-        big = k == "castle"; stage(11 if big else 7, round(px*11/7) if big else px, .70, sm); shot("buildings/"+nm)
+        stage(*((256, 216, 112, 152) if k == "castle" else (144, 144, 72, 106))); shot("buildings/"+nm)

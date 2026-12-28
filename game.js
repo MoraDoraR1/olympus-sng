@@ -57,7 +57,8 @@
     return `assets/buildings/${BUILDING_SLUG[type]}_${spriteTier(level || 1)}.${ext || "svg"}`;
   }
   function buildingIconHTML(type, level, cssClass) {
-    return iconImgHTML(buildingSpriteSrc(type, level, "png"), buildingSpriteSrc(type, level, "svg"), type, cssClass);
+    const kind = type === "성" ? "spr-c" : type === "성벽" ? "spr-w" : "spr-b";
+    return iconImgHTML(buildingSpriteSrc(type, level, "png"), buildingSpriteSrc(type, level, "svg"), type, `spr ${kind}${cssClass ? " " + cssClass : ""}`);
   }
 
   // 다른 건물 레벨이 조건이 되는 기본적인 선행 관계 (성이 항상 최종 상한선)
@@ -100,31 +101,45 @@
     ],
   };
 
-  // ---------- 왕도풍 타일 배치 (10열 그리드, 20타일 + 성벽) ----------
-  // 실사용 폭은 3~8열(6칸)로 좁혀 좌우 1~2열을 잔디 여백으로 남기고, 4개 행에
-  // 골고루 나눠 배치한다(이전 버전은 1·3행이 텅 비고 4행에만 몰려 배경과 어긋나 보였다).
+  // ---------- 도시 배치(등각 지도) ----------
+  // 지형·성벽 그림(assets/board/*.png)은 tools/art/city.py가 만들며, 아래 좌표는 그 스크립트의
+  // CX·CY·CELL·LAIR 값과 반드시 같아야 한다(design/VISUAL_OVERHAUL.md "도시 배치" 참고).
+  // cell: [i, j]는 CELL 값의 번호 — i는 화면 오른쪽 아래, j는 오른쪽 위로 갈수록 커진다.
+  const CITY_W = 1600, CITY_H = 900, CITY_CX = 800, CITY_CY = 456;
+  const CITY_CELL = [-16.2, -8.8, 0, 8.8, 16.2];
   const TILE_LAYOUT = [
-    { id: "plot11", type: null, col: 3, row: 1 },
-    { id: "defense", type: "방어탑", col: 4, row: 1 },
-    { id: "watch", type: "감시탑", col: 7, row: 1 },
-    { id: "plot12", type: null, col: 8, row: 1 },
-    { id: "plot1", type: null, col: 3, row: 2 },
-    { id: "academy", type: "아카데미", col: 4, row: 2 },
-    { id: "castle", type: "성", col: 5, row: 2, span: 2 },
-    { id: "storage", type: "자원보호소", col: 7, row: 2 },
-    { id: "plot2", type: null, col: 8, row: 2 },
-    { id: "plot13", type: null, col: 3, row: 3 },
-    { id: "plot3", type: null, col: 4, row: 3 },
-    { id: "tavern", type: "여관", col: 5, row: 3, span: 2 },
-    { id: "plot4", type: null, col: 7, row: 3 },
-    { id: "plot14", type: null, col: 8, row: 3 },
-    { id: "plot5", type: null, col: 3, row: 4 },
-    { id: "plot6", type: null, col: 4, row: 4 },
-    { id: "plot7", type: null, col: 5, row: 4 },
-    { id: "plot8", type: null, col: 6, row: 4 },
-    { id: "plot9", type: null, col: 7, row: 4 },
-    { id: "plot10", type: null, col: 8, row: 4 },
+    { id: "castle", type: "성", cell: [2, 2] },
+    { id: "tavern", type: "여관", cell: [1, 1] },
+    { id: "storage", type: "자원보호소", cell: [3, 2] },
+    { id: "academy", type: "아카데미", cell: [3, 3] },
+    { id: "defense", type: "방어탑", cell: [0, 0] },
+    { id: "watch", type: "감시탑", cell: [4, 4] },
+    { id: "plot1", type: null, cell: [3, 1] },
+    { id: "plot2", type: null, cell: [1, 0] },
+    { id: "plot3", type: null, cell: [0, 1] },
+    { id: "plot4", type: null, cell: [3, 0] },
+    { id: "plot5", type: null, cell: [4, 1] },
+    { id: "plot6", type: null, cell: [0, 2] },
+    { id: "plot7", type: null, cell: [4, 2] },
+    { id: "plot8", type: null, cell: [4, 0] },
+    { id: "plot9", type: null, cell: [0, 3] },
+    { id: "plot10", type: null, cell: [1, 4] },
+    { id: "plot11", type: null, cell: [4, 3] },
+    { id: "plot12", type: null, cell: [2, 4] },
+    { id: "plot13", type: null, cell: [3, 4] },
+    { id: "plot14", type: null, cell: [0, 4] },
   ];
+  // 월드 좌표(건물 한 칸 = 4유닛) → 지도 그림의 원본 픽셀 좌표
+  const cityPx = (x, y) => [CITY_CX + 12 * (x + y), CITY_CY + 6 * (x - y)];
+  const cityDepth = (x, y) => 500 + Math.round((x - y) * 10); // 앞에 있는 것이 위에 그려지도록 하는 z-index
+  // 야생 몬스터 자리(0~3 왼쪽, 4~7 오른쪽)와 성문에서 그 자리까지 이어진 길
+  const LAIR_PX = [[-452, -172], [-300, -262], [-452, 176], [-296, 266], [452, -172], [300, -262], [452, 176], [296, 266]].map(([a, b]) => [CITY_CX + a, CITY_CY + b]);
+  const LAIR_PATHS = (() => {
+    const gate = cityPx(0, -22), a = cityPx(0, -30), b = cityPx(0, -27), L = LAIR_PX;
+    const south = [gate, b, L[3], [680, 762], [890, 740], L[7]];
+    return [[gate, a, L[2], L[0]], [gate, a, L[2], L[0], L[1]], [gate, a, L[2]], [gate, b, L[3]], [...south, L[6], L[4]], [...south, L[6], L[4], L[5]], [...south, L[6]], south];
+  })();
+  const ROAD_OUT = [cityPx(0, -22), cityPx(0, -52)]; // 성 침략 부대는 큰길을 따라 지도 밖으로 나간다
 
   // ---------- 병영 병사 종류 (그리스 신화 테마, 훈련 대기열) ----------
   // 병종별 자원 대비 전투력 효율(공격+방어+체력 합 ÷ 총 자원비용)이 등급이
@@ -294,7 +309,7 @@
   // buildingIconHTML과 동일한 PNG 우선 로드 + SVG 폴백 패턴 — 필드 몬스터·레이드 보스
   // 아트를 순서 없이 하나씩 실제 일러스트로 교체할 수 있게 한다.
   function monsterIconHTML(key) {
-    return iconImgHTML(`assets/monsters/${key}.png`, `assets/monsters/${key}.svg`, key);
+    return iconImgHTML(`assets/monsters/${key}.png`, `assets/monsters/${key}.svg`, key, `spr ${RAID_BOSSES.some((b) => b.key === key) ? "spr-r" : "spr-m"}`);
   }
 
   function rollMonsterLevel() {
@@ -404,12 +419,12 @@
     "폭풍우를 견딘 항구 성채", "티탄의 흔적이 남은 폐허 도시", "불사조 문양의 왕성", "올림포스를 가장 가까이서 섬기는 대도시",
   ];
   const WORLD_CASTLE_ICONS = ["🏘️", "🏯", "🏛️", "🏰"];
-  function worldCastleSpriteSrc(level) {
+  function worldCastleSpriteSrc(level, team) {
     const tier = Math.min(4, Math.floor((level - 1) / 6) + 1);
-    return `assets/worldmap/castle_t${tier}.svg`;
+    return `assets/worldmap/${team || "dark"}_${tier}.png`;
   }
-  function worldCastleIconHTML(level) {
-    return `<img src="${worldCastleSpriteSrc(level)}" alt="성채" />`;
+  function worldCastleIconHTML(level, team) {
+    return `<img class="spr spr-wc" src="${worldCastleSpriteSrc(level, team)}" alt="성채" />`;
   }
   function enemyIconHTML(kind, enemy) {
     return kind === "castle" ? worldCastleIconHTML(enemy.level) : monsterIconHTML(enemy.key);
@@ -2018,11 +2033,16 @@
     ["food", "wood", "stone"].forEach((r) => {
       document.getElementById(`res-${r}`).textContent = formatNum(state.res[r]);
       document.getElementById(`cap-${r}`).textContent = formatNum(capFor(r));
+      const fill = Math.min(100, (100 * state.res[r]) / Math.max(1, capFor(r)));
+      const bar = document.getElementById(`bar-${r}`);
+      bar.style.width = fill.toFixed(1) + "%";
+      bar.classList.toggle("full", fill >= 99.5);
     });
     document.getElementById("res-gold").textContent = formatNum(state.res.gold);
     document.getElementById("defense-score").textContent = "+" + homeDefenseBonusPercent() + "%";
     const totalTroops = Object.values(state.troopsByType).reduce((s, v) => s + v, 0);
-    document.getElementById("troop-count").textContent = totalTroops;
+    document.getElementById("troop-count").textContent = totalTroops.toLocaleString();
+    document.getElementById("hud-castle-level").textContent = `Lv.${state.tiles.castle.level}`;
     ["food", "wood", "stone", "gold"].forEach((r) => {
       const el = document.getElementById(`rate-${r}`);
       if (el) {
@@ -2057,77 +2077,130 @@
     return total;
   }
 
+  // 매초 불리므로, 값이 실제로 바뀐 조각만 DOM에 반영한다(깜박임·애니메이션 초기화 방지)
+  function setHTML(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
+  function setClass(el, cls) { if (el._cls !== cls) { el._cls = cls; el.className = cls; } }
+  function formatTimer(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    if (s >= 3600) return `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`;
+    return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}초`;
+  }
+  function progressBubbleHTML(icon, label, job) {
+    const pct = Math.round(100 * (1 - job.timeLeft / Math.max(1, job.total)));
+    return `<div class="bub-row">${icon} <span>${label}${formatTimer(job.timeLeft)}</span></div><div class="gauge"><i style="width:${pct}%"></i></div>`;
+  }
+
   function renderWallFrame() {
     const frame = document.getElementById("wall-frame");
     const badge = document.getElementById("wall-badge");
     if (!frame || !badge) return;
     const wall = state.tiles.wall;
-    frame.className = "wall-frame" + (wall.built ? "" : " unbuilt") + (justUpgradedTileId === "wall" ? " just-upgraded" : "");
-    if (wall.built) {
-      badge.textContent = `🧱 성벽 Lv.${wall.level}/${MAX_LEVEL} · 수비력 ${wallScore()}`;
-    } else {
-      badge.textContent = `🧱 성벽 건설 (🪙${BUILDING_TYPES["성벽"].buildCostGold})`;
+    setClass(frame, "wall-frame" + (wall.built ? "" : " unbuilt") + (justUpgradedTileId === "wall" ? " just-upgraded" : ""));
+    const tier = wall.built ? spriteTier(wall.level) : 0;
+    const stage = document.getElementById("kingdom-stage");
+    if (stage.dataset.wall !== String(tier)) {
+      stage.dataset.wall = String(tier);
+      document.getElementById("wall-back").src = `assets/board/wall_${tier}_back.png`;
+      document.getElementById("wall-front").src = `assets/board/wall_${tier}_front.png`;
     }
+    setHTML(badge, wall.built
+      ? `<span class="level">Lv.${wall.level}</span><span class="name">성벽</span>${wall.upgrading ? `<span class="wall-timer">🏗️ ${formatTimer(wall.upgrading.timeLeft)}</span>` : canLevelUpNow("wall") ? UP_MARK : ""}`
+      : `<span class="name">성벽 건설</span><span class="build-cost">🪙${BUILDING_TYPES["성벽"].buildCostGold}</span>`);
+    badge.title = wall.built ? `수성 방어력 +${wallScore()}` : "";
   }
 
+  const UP_MARK = `<span class="can-up" title="지금 레벨업할 수 있습니다">⬆️</span>`;
+  function canLevelUpNow(tileId) {
+    const tile = state.tiles[tileId];
+    return tile.built && !tile.upgrading && tile.level < MAX_LEVEL && !levelUpMissing(tileId).length;
+  }
+  const plotEls = {};
+  function createPlot(def) {
+    const el = document.createElement("div");
+    const [x, y] = def.cell.map((i) => CITY_CELL[i]);
+    const [left, top] = cityPx(x, y);
+    el.dataset.tile = def.id;
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.style.setProperty("--z", cityDepth(x, y));
+    el.innerHTML = `<div class="hit" role="button" tabindex="0"></div><div class="icon"></div><div class="tag"></div><div class="bub"></div>`;
+    const open = () => {
+      const tile = state.tiles[def.id];
+      if (!tile.type) openPlotChooserModal(def.id);
+      else if (!tile.built) openBuildModal(def.id);
+      else if (BUILDING_TYPES[tile.type].isTavern) openTavernModal();
+      else openBuildingModal(def.id);
+    };
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    document.getElementById("board").appendChild(el);
+    return (plotEls[def.id] = { el, hit: el.children[0], icon: el.children[1], tag: el.children[2], bub: el.children[3] });
+  }
   function renderBoard() {
-    const board = document.getElementById("board");
-    board.innerHTML = "";
     TILE_LAYOUT.forEach((def) => {
       const tile = state.tiles[def.id];
-      const bdef = tile.type ? BUILDING_TYPES[tile.type] : null;
-      const plot = document.createElement("div");
-      plot.style.gridColumn = def.span ? `${def.col} / span ${def.span}` : String(def.col);
-      plot.style.gridRow = String(def.row);
-
+      const view = plotEls[def.id] || createPlot(def);
       if (!tile.type) {
-        plot.className = "plot tile-empty";
-        plot.innerHTML = `<div class="icon"><img src="assets/buildings/empty.svg" alt="빈 부지" /></div><div class="name">부지</div><div class="level">건설 가능</div>`;
-        plot.addEventListener("click", () => openPlotChooserModal(def.id));
-        board.appendChild(plot);
+        setClass(view.el, "plot tile-empty");
+        setHTML(view.icon, `<img class="spr spr-b" src="assets/buildings/empty.png" alt="빈 부지" />`);
+        setHTML(view.tag, `<span class="name">건설</span>`);
+        setHTML(view.bub, "");
+        view.hit.setAttribute("aria-label", "빈 부지 — 건설");
         return;
       }
-
-      let rateLine = "";
-      let statusLine = "";
-      let isTraining = false;
-      if (tile.built) {
-        rateLine = productionLineForLevel(def.id, tile.level);
-        const statusParts = [];
-        if (tile.type === "병영") {
-          if (tile.training) {
-            const t = TROOP_TYPES_BY_KEY[tile.training.type];
-            statusParts.push(`훈련: ${t.name} ${tile.training.count}명 (${tile.training.timeLeft}s)`);
-            isTraining = true;
-          } else {
-            statusParts.push("훈련 대기 중");
-          }
-        }
-        if (tile.type === "감시탑") {
-          statusParts.push(tile.level >= 5 ? "몬스터 정보 전체 공개" : "몬스터 레벨만 공개");
-        }
-        if (tile.upgrading) {
-          statusParts.push(`🏗️ Lv.${tile.upgrading.targetLevel} 레벨업 중 (${tile.upgrading.timeLeft}s)`);
-        }
-        statusLine = statusParts.filter(Boolean).join(" · ");
-      }
-
-      plot.className = "plot" + (tile.built ? "" : " unbuilt") + (def.id === "castle" ? " tile-castle" : "") + (isTraining ? " training" : "") + (tile.upgrading ? " upgrading" : "") + (tile.built && !isTraining && Object.keys(bdef.base).length ? " working" : "") + (justBuiltTileId === def.id ? " just-built" : "") + (justUpgradedTileId === def.id ? " just-upgraded" : "");
-      plot.innerHTML = `
-        <div class="icon">${buildingIconHTML(tile.type, tile.level)}</div>
-        <div class="name">${tile.type}</div>
-        <div class="level">${tile.built ? "Lv." + tile.level + "/" + MAX_LEVEL : "미건설"}</div>
-        ${rateLine ? `<div class="rate">${rateLine}</div>` : ""}
-        ${statusLine ? `<div class="status-line">${statusLine}</div>` : ""}
-        ${!tile.built ? `<div class="build-cost">🪙${bdef.buildCostGold}</div>` : ""}
-      `;
-      plot.addEventListener("click", () => {
-        if (!tile.built) { openBuildModal(def.id); return; }
-        if (bdef.isTavern) { openTavernModal(); return; }
-        openBuildingModal(def.id);
-      });
-      board.appendChild(plot);
+      const bdef = BUILDING_TYPES[tile.type];
+      const training = tile.built && tile.type === "병영" ? tile.training : null;
+      const res = ["food", "wood", "stone", "gold"].find((r) => bdef.base[r]);
+      setClass(view.el, "plot" + (tile.built ? "" : " unbuilt") + (def.id === "castle" ? " tile-castle" : "") + (training ? " training" : "") + (tile.upgrading ? " upgrading" : "")
+        + (tile.built && res ? ` working res-${res}` : "") + (justBuiltTileId === def.id ? " just-built" : "") + (justUpgradedTileId === def.id ? " just-upgraded" : ""));
+      setHTML(view.icon, buildingIconHTML(tile.type, tile.level));
+      const rate = tile.built ? productionLineForLevel(def.id, tile.level) : "";
+      setHTML(view.tag, tile.built
+        ? `<span class="level">Lv.${tile.level}</span><span class="name">${tile.type}</span>${canLevelUpNow(def.id) ? UP_MARK : ""}${rate ? `<span class="rate">${rate}</span>` : ""}`
+        : `<span class="name">${tile.type}</span><span class="build-cost">🪙${bdef.buildCostGold}</span>`);
+      setHTML(view.bub, tile.upgrading ? progressBubbleHTML("🏗️", "", tile.upgrading) : training ? progressBubbleHTML("🪖", `${training.count}명 `, training) : "");
+      view.hit.setAttribute("aria-label", tile.built ? `${tile.type} 레벨 ${tile.level}` : `${tile.type} 건설`);
     });
+    updateCityLife();
+  }
+
+  // ---------- 거리의 시민(장식) ----------
+  // 큰길을 따라 도는 산책로를 정해두고, 성 레벨이 오를수록 사람이 늘어난다. 게임 상태에는 영향이 없다.
+  const WALKS = [
+    ["farmer", [[-5, -5], [-5, 5], [5, 5], [5, -5]]], ["lady", [[5, -5], [5, -12.5], [12.5, -12.5], [12.5, -5]]],
+    ["cat", [[-1.8, -11.4], [2.2, -11.6], [2.6, -6.4], [-2.4, -6]]], ["noble", [[0, -5], [0, -19], [0.8, -19], [0.8, -5]]],
+    ["farmer", [[-12.5, -5], [-5, -5], [-5, -12.5], [-12.5, -12.5]]], ["lady", [[-5, 5], [-12.5, 5], [-12.5, 12.5], [-5, 12.5]]],
+    ["noble", [[5, 5], [5, 12.5], [12.5, 12.5], [12.5, 5]]], ["farmer", [[12.5, -5], [5, -5], [5, 5], [12.5, 5]]],
+    ["hoplite", [[-12.5, 12.5], [12.5, 12.5], [12.5, -12.5], [-12.5, -12.5]]], ["lady", [[-5, 12.5], [5, 12.5], [5, 5], [-5, 5]]],
+    ["hoplite", [[12.5, -12.5], [-12.5, -12.5], [-12.5, 12.5], [12.5, 12.5]]], ["farmer", [[-12.5, 5], [-12.5, -5], [-5, -5], [-5, 5]]],
+  ];
+  const walkers = [];
+  const calmMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // 화면 이동 방향에 맞는 걷기 그림: 아래로 가면 앞모습, 위로 가면 뒷모습, 좌우는 뒤집어 쓴다
+  function faceUnit(el, dx, dy) {
+    el.classList.toggle("bk", dy < 0);
+    el.classList.toggle("mir", dy < 0 ? dx < 0 : dx > 0);
+  }
+  function startWalker([kind, route], order) {
+    const el = document.createElement("i");
+    el.className = `unit u-${kind}`;
+    document.getElementById("life-layer").appendChild(el);
+    let k = order % route.length;
+    const step = () => {
+      const a = route[k], b = route[(k = (k + 1) % route.length)];
+      const [ax, ay] = cityPx(...a), [bx, by] = cityPx(...b);
+      faceUnit(el, bx - ax, by - ay);
+      el.style.zIndex = cityDepth(Math.max(a[0], b[0]), Math.min(a[1], b[1]));
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      el.animate([{ translate: `${ax}px ${ay}px` }, { translate: `${bx}px ${by}px` }], { duration: (len * 1000) / (kind === "cat" ? 1.1 : 1.35 + (order % 3) * 0.15), fill: "forwards" }).onfinish = step;
+    };
+    step();
+    return el;
+  }
+  function updateCityLife() {
+    if (calmMotion.matches) return;
+    const want = Math.min(WALKS.length, 3 + Math.floor(state.tiles.castle.level / 2));
+    while (walkers.length < want) walkers.push(startWalker(WALKS[walkers.length], walkers.length));
   }
 
   function openPlotChooserModal(tileId) {
@@ -2509,57 +2582,84 @@
     const idx = state.armies.findIndex((a) => a.mission && a.mission.targetId === slotId);
     return idx;
   }
-  // 진군 중인 부대를 이모지 한 글자가 아니라 CSS로 그린 병사 3인 대형으로 표시한다
-  // (각 병사가 엇박자로 제자리 걸음 애니메이션을 타면서 대형 전체가 left/top로 이동)
+  function pointOnPath(path, t) {
+    const seg = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], (p[1] - path[i][1]) * 2));
+    let left = Math.max(0, Math.min(1, t)) * seg.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < seg.length; i++) {
+      if (left <= seg[i] || i === seg.length - 1) {
+        const k = Math.min(1, left / seg[i]), a = path[i], b = path[i + 1];
+        return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, dx: b[0] - a[0], dy: b[1] - a[1] };
+      }
+      left -= seg[i];
+    }
+  }
+  // 전투 팝업에서 쓰는 병사 3인 대형
   function marchingSquadHTML() {
-    return `<span class="squad-unit"></span><span class="squad-unit"></span><span class="squad-unit"></span>`;
+    return `<i class="unit u-hoplite mir"></i><i class="unit u-hoplite mir"></i><i class="unit u-hoplite mir"></i>`;
+  }
+  // 진군 중인 부대: 성문에서 목적지까지 길을 따라 걷는다(1초마다 위치를 바꾸고 CSS가 사이를 잇는다)
+  const marchEls = {};
+  function renderMarches() {
+    const layer = document.getElementById("march-layer");
+    state.armies.forEach((army, idx) => {
+      const m = army.mission;
+      const slotIdx = m && m.kind !== "castle" ? state.monsters.findIndex((s) => s.id === m.targetId) : -1;
+      const path = !m || m.phase !== "march" ? null : m.kind === "castle" ? ROAD_OUT : slotIdx >= 0 ? LAIR_PATHS[slotIdx] : null;
+      if (!path) {
+        if (marchEls[idx]) { marchEls[idx].remove(); delete marchEls[idx]; }
+        return;
+      }
+      const at = pointOnPath(path, 1 - m.timeLeft / Math.max(1, m.marchTime));
+      let el = marchEls[idx];
+      if (!el) {
+        el = marchEls[idx] = document.createElement("div");
+        el.className = "squad";
+        el.innerHTML = `<i class="unit u-hoplite"></i><i class="unit u-hoplite"></i><i class="unit u-hoplite"></i><span class="squad-tag"></span>`;
+        layer.appendChild(el);
+      }
+      const n = Math.hypot(at.dx, at.dy) || 1;
+      [...el.querySelectorAll(".unit")].forEach((u, i) => {
+        faceUnit(u, at.dx, at.dy);
+        u.style.translate = `${((-at.dx / n) * 15 * i).toFixed(1)}px ${((-at.dy / n) * 15 * i).toFixed(1)}px`;
+      });
+      el.style.translate = `${at.x.toFixed(1)}px ${at.y.toFixed(1)}px`;
+      setHTML(el.lastElementChild, `부대${idx + 1} ${formatTimer(m.timeLeft)}`);
+    });
+  }
+  const monsterEls = [];
+  function createMonsterCard(idx) {
+    const el = document.createElement("div");
+    el.style.left = `${LAIR_PX[idx][0]}px`;
+    el.style.top = `${LAIR_PX[idx][1]}px`;
+    el.innerHTML = `<div class="hit"></div><div class="icon"></div><div class="mtag"></div>`;
+    el.addEventListener("click", () => {
+      const slot = state.monsters[idx];
+      if (slot && slot.monster && squadAttackingSlot(slot.id) < 0) openEngageModal("monster", slot.id);
+    });
+    document.getElementById(idx < MONSTER_SLOT_COUNT / 2 ? "monster-col-left" : "monster-col-right").appendChild(el);
+    return (monsterEls[idx] = { el, icon: el.children[1], tag: el.children[2] });
   }
   function renderMonsterArea() {
-    const gridLeft = document.getElementById("monster-col-left");
-    const gridRight = document.getElementById("monster-col-right");
-    if (!gridLeft || !gridRight) return;
-    gridLeft.innerHTML = "";
-    gridRight.innerHTML = "";
-    state.monsters.forEach((slot, idx) => {
-      const card = document.createElement("div");
-      const attackingIdx = squadAttackingSlot(slot.id);
-      const isLeftCol = idx < MONSTER_SLOT_COUNT / 2;
-      card.className = "monster-card" + (slot.monster && slot.monster.elite ? " elite" : "");
-      if (attackingIdx >= 0) {
-        const mission = state.armies[attackingIdx].mission;
-        const phaseLabel = mission.phase === "march" ? "진군 중" : "전투 중";
-        if (mission.phase === "battle") card.classList.add("in-battle");
-        const marchProgress = mission.phase === "march" ? 1 - mission.timeLeft / mission.marchTime : 1;
-        const startLeft = isLeftCol ? 132 : -32;
-        const marcherLeft = startLeft + (50 - startLeft) * marchProgress;
-        card.innerHTML = `
-          <div class="icon">${monsterIconHTML(slot.monster.key)}</div>
-          ${mission.phase === "march" ? `<div class="unit-marcher" style="left:${marcherLeft}%">${marchingSquadHTML()}</div>` : `<div class="battle-clash">⚔️</div>`}
-          <div class="mname">${slot.monster.name}${slot.monster.elite ? " 👑" : ""}</div>
-          <div class="mlevel">Lv.${slot.monster.level}</div>
-          <div class="mstatus ${mission.phase}">부대${attackingIdx + 1} ${phaseLabel}… ${mission.timeLeft}s</div>
-        `;
-      } else if (slot.monster) {
-        const m = slot.monster;
-        const revealed = monsterInfoRevealed(m.level);
-        card.innerHTML = `
-          <div class="icon">${monsterIconHTML(m.key)}</div>
-          <div class="mname">${m.name}${m.elite ? " 👑" : ""}</div>
-          <div class="mlevel">${revealed ? `Lv.${m.level}` : "Lv.?"}</div>
-          <div class="mstats">${revealed ? `⚔️${m.atk} 🛡️${m.def} ❤️${m.hp}` : `감시탑 Lv.${requiredWatchLevelFor(m.level)}+ 필요`}</div>
-          ${revealed ? `<div class="mrecommend">🎯 권장 전투력 ${(m.atk + m.def + m.hp).toLocaleString()}</div>` : ""}
-          <button class="do-attack">공격</button>
-        `;
-        card.querySelector(".do-attack").addEventListener("click", () => openEngageModal("monster", slot.id));
-      } else {
-        card.innerHTML = `
-          <div class="icon">🌫️</div>
-          <div class="mname">출현 대기</div>
-          <div class="mstatus">${slot.respawnTimer}s</div>
-        `;
+    state.monsters.slice(0, LAIR_PX.length).forEach((slot, idx) => {
+      const view = monsterEls[idx] || createMonsterCard(idx);
+      const m = slot.monster;
+      if (!m) {
+        setClass(view.el, "monster-card waiting");
+        setHTML(view.icon, "");
+        setHTML(view.tag, `<div class="mstatus">🌫️ ${formatTimer(slot.respawnTimer)}</div>`);
+        return;
       }
-      (idx < MONSTER_SLOT_COUNT / 2 ? gridLeft : gridRight).appendChild(card);
+      const attackingIdx = squadAttackingSlot(slot.id);
+      const mission = attackingIdx >= 0 ? state.armies[attackingIdx].mission : null;
+      setClass(view.el, "monster-card" + (m.elite ? " elite" : "") + (mission ? (mission.phase === "battle" ? " in-battle" : " targeted") : ""));
+      setHTML(view.icon, monsterIconHTML(m.key) + (mission && mission.phase === "battle" ? `<div class="battle-clash">⚔️</div>` : ""));
+      const revealed = monsterInfoRevealed(m.level);
+      const head = `<div class="mline"><span class="mlevel">${revealed || mission ? `Lv.${m.level}` : "Lv.?"}</span><span class="mname">${m.name}</span></div>`;
+      setHTML(view.tag, mission
+        ? `${head}<div class="mstatus ${mission.phase}">부대${attackingIdx + 1} ${mission.phase === "march" ? "진군 중" : "전투 중"} ${formatTimer(mission.timeLeft)}</div>`
+        : `${head}<div class="mline"><span class="mrecommend" title="${revealed ? "권장 전투력" : ""}">${revealed ? `🎯${formatNum(m.atk + m.def + m.hp)}` : `🔭 감시탑 Lv.${requiredWatchLevelFor(m.level)}`}</span><button class="do-attack">공격</button></div>`);
     });
+    renderMarches();
   }
 
   // ---------- 교전 팝업(몬스터/월드맵 성 공용, 부대 선택 + 판정) ----------
@@ -3391,12 +3491,12 @@
     }
   }
   document.getElementById("btn-auto-assign").addEventListener("click", autoAssignHeroes);
-  document.getElementById("wall-frame").addEventListener("click", (e) => {
-    if (e.target.closest("#board")) return;
-    const wall = state.tiles.wall;
-    if (!wall.built) openBuildModal("wall");
+  const openWall = () => {
+    if (!state.tiles.wall.built) openBuildModal("wall");
     else openBuildingModal("wall");
-  });
+  };
+  document.getElementById("wall-frame").addEventListener("click", openWall);
+  document.getElementById("wall-badge").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWall(); } });
 
   // ---------- 월드맵: 레벨1~20 성을 경로 형태로 배치 ----------
   // ---------- 정복(PvP 월드맵): 거대 타일 그리드 + 서버 동기화 ----------
@@ -3989,10 +4089,138 @@
     lastConquestFetchAt = 0;
     loadConquestViewportTiles().then(renderConquestBody);
   });
-  // ---------- 화면 꽉 채우기(스케일-투-핏) ----------
-  // 도시맵/월드맵은 내부 요소를 고정 px로 설계하고(뷰포트 단위 사용 안 함), 여기서
-  // transform:scale()로 통째로 늘리거나 줄여 뷰포트 안에 스크롤 없이 꽉 차게 맞춘다.
-  // 컨테이너만 커지는 게 아니라 아이콘/배경/텍스트가 전부 같은 비율로 커지는 이유.
+  // ---------- 도시 지도 카메라 ----------
+  // 픽셀아트는 화면의 실제 픽셀 기준 정수배로 키울 때만 선명하다. 그래서 확대 단계를
+  // zoom = k / devicePixelRatio (k는 정수)로만 두고, 손가락으로 벌리는 동안만 중간값을 허용한다.
+  const cityView = document.getElementById("city-viewport");
+  const cityPan = document.getElementById("city-pan");
+  const cam = { x: CITY_CX, y: CITY_CY + 6, z: 0 };
+  const deviceRatio = () => window.devicePixelRatio || 1;
+  function camLimits() {
+    const r = deviceRatio(), w = cityView.clientWidth, h = cityView.clientHeight;
+    const min = Math.ceil(Math.max(w / CITY_W, h / CITY_H) * r - 0.01);
+    return { r, w, h, min: Math.max(1, min), max: Math.max(min, Math.round(4 * r)) };
+  }
+  function applyCam() {
+    const { r, w, h } = camLimits();
+    if (!w || !h) return;
+    const hw = w / 2 / cam.z, hh = h / 2 / cam.z;
+    cam.x = Math.min(CITY_W - hw, Math.max(hw, cam.x));
+    cam.y = Math.min(CITY_H - hh, Math.max(hh, cam.y));
+    const snap = (v) => Math.round(v * r) / r;
+    cityPan.style.transform = `translate(${snap(w / 2 - cam.x * cam.z)}px, ${snap(h / 2 - cam.y * cam.z)}px)`;
+    cityPan.style.setProperty("--zoom", cam.z);
+    cityPan.classList.toggle("far", cam.z < 1.2);
+  }
+  function setZoomStep(k, px, py) {
+    const lim = camLimits();
+    zoomTo(Math.min(lim.max, Math.max(lim.min, k)) / lim.r, px, py);
+  }
+  // (px, py): 화면에서 고정할 점. 그 아래의 지도가 확대 뒤에도 같은 자리에 머문다.
+  function zoomTo(z, px = cityView.clientWidth / 2, py = cityView.clientHeight / 2) {
+    const dx = px - cityView.clientWidth / 2, dy = py - cityView.clientHeight / 2;
+    cam.x += dx / cam.z - dx / z;
+    cam.y += dy / cam.z - dy / z;
+    cam.z = z;
+    applyCam();
+  }
+  const zoomStep = () => Math.round(cam.z * deviceRatio());
+  function resetCam() {
+    const lim = camLimits();
+    const want = Math.min(lim.w, lim.h * 1.6) < 620 ? 1.34 : 2;
+    cam.z = Math.min(lim.max, Math.max(lim.min, Math.round(want * lim.r))) / lim.r;
+    cam.x = CITY_CX;
+    cam.y = CITY_CY + 6;
+    applyCam();
+  }
+  function layoutCity() {
+    if (cityView.hidden || !cityView.clientWidth) return;
+    if (!cam.z) return resetCam();
+    setZoomStep(zoomStep());
+  }
+  (function bindCityCamera() {
+    const pointers = new Map();
+    let moved = false, pinch = null, wheel = 0, vx = 0, vy = 0, glide = 0;
+    const local = (e) => { const b = cityView.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    cityView.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      cancelAnimationFrame(glide);
+      pointers.set(e.pointerId, local(e));
+      if (pointers.size === 1) { moved = false; vx = vy = 0; }
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.z };
+        moved = true;
+      }
+    });
+    window.addEventListener("pointermove", (e) => {
+      const last = pointers.get(e.pointerId);
+      if (!last) return;
+      const now = local(e), dx = now[0] - last[0], dy = now[1] - last[1];
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      if (!moved) { moved = true; cityView.classList.add("dragging"); }
+      pointers.set(e.pointerId, now);
+      if (pinch && pointers.size === 2) {
+        const [a, b] = [...pointers.values()], lim = camLimits();
+        const z = pinch.z * (Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(20, pinch.d));
+        cam.x -= dx / 2 / cam.z;
+        cam.y -= dy / 2 / cam.z;
+        zoomTo(Math.min(lim.max / lim.r, Math.max(lim.min / lim.r, z)), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        return;
+      }
+      vx = vx * 0.6 + dx * 0.4;
+      vy = vy * 0.6 + dy * 0.4;
+      cam.x -= dx / cam.z;
+      cam.y -= dy / cam.z;
+      applyCam();
+    });
+    const up = (e) => {
+      if (!pointers.delete(e.pointerId)) return;
+      if (pinch) {
+        const [px, py] = local(e);
+        setZoomStep(zoomStep(), px, py);
+        pinch = null;
+        vx = vy = 0;
+      }
+      if (pointers.size) return;
+      cityView.classList.remove("dragging");
+      const slide = () => {
+        vx *= 0.92;
+        vy *= 0.92;
+        if (Math.hypot(vx, vy) < 0.4) return;
+        cam.x -= vx / cam.z;
+        cam.y -= vy / cam.z;
+        applyCam();
+        glide = requestAnimationFrame(slide);
+      };
+      if (moved && !calmMotion.matches) slide();
+    };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    // 끌기가 끝난 자리의 건물이 눌린 것으로 처리되지 않게 한다
+    cityView.addEventListener("click", (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+    cityView.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      wheel += e.deltaY;
+      if (Math.abs(wheel) < 60) return;
+      setZoomStep(zoomStep() + (wheel < 0 ? 1 : -1) * Math.max(1, Math.round(deviceRatio() / 2)), ...local(e));
+      wheel = 0;
+    }, { passive: false });
+    // 키보드로 건물을 옮겨 다니면 브라우저가 이 상자를 스크롤한다 — 그만큼 카메라를 옮겨 준다
+    cityView.addEventListener("scroll", () => {
+      const dx = cityView.scrollLeft, dy = cityView.scrollTop;
+      if (!dx && !dy) return;
+      cityView.scrollLeft = cityView.scrollTop = 0;
+      cam.x += dx / cam.z;
+      cam.y += dy / cam.z;
+      applyCam();
+    });
+    document.getElementById("btn-zoom-in").addEventListener("click", () => setZoomStep(zoomStep() + Math.max(1, Math.round(deviceRatio() / 2))));
+    document.getElementById("btn-zoom-out").addEventListener("click", () => setZoomStep(zoomStep() - Math.max(1, Math.round(deviceRatio() / 2))));
+    document.getElementById("btn-zoom-home").addEventListener("click", resetCam);
+  })();
+
+  // 정복 지도는 고정 크기로 그려 두고 화면에 맞춰 통째로 늘리거나 줄인다
   function fitStageToViewport(stageEl, viewportEl) {
     if (!stageEl || !viewportEl || stageEl.hidden || viewportEl.hidden) return;
     stageEl.style.transform = "none";
@@ -4006,7 +4234,7 @@
     stageEl.style.transform = `scale(${scale})`;
   }
   function fitActiveScreen() {
-    fitStageToViewport(document.getElementById("kingdom-stage"), document.getElementById("city-viewport"));
+    layoutCity();
     fitStageToViewport(document.getElementById("worldmap-field"), document.getElementById("worldmap-viewport"));
   }
   let fitRaf = null;
@@ -4024,7 +4252,7 @@
 
   function showScreen(name) {
     document.getElementById("city-viewport").hidden = name !== "city";
-    document.getElementById("kingdom-label").hidden = name !== "city";
+    document.body.classList.toggle("on-conquest", name === "worldmap");
     document.getElementById("screen-worldmap").hidden = name !== "worldmap";
     if (name === "worldmap") renderWorldMap();
     fitActiveScreen();
@@ -4132,6 +4360,13 @@
   document.getElementById("login-form").addEventListener("submit", (e) => { e.preventDefault(); handleAuthSubmit("login"); });
   document.getElementById("btn-register-submit").addEventListener("click", () => handleAuthSubmit("register"));
   document.getElementById("btn-logout").addEventListener("click", logout);
+  (function bindMenuPopover() {
+    const btn = document.getElementById("btn-menu"), pop = document.getElementById("menu-pop");
+    const toggle = (open) => { pop.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); toggle(pop.hidden); });
+    document.addEventListener("click", () => toggle(false));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
+  })();
 
   // 이미 로그인 토큰이 있으면 조용히 검증 + 서버 진행 상황을 불러오고 바로 타이틀
   // 화면으로 넘어간다(매번 재로그인할 필요 없게). 실패하면(토큰 만료 등) 로그인 화면을 보여준다.

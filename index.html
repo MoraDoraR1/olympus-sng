@@ -2,60 +2,81 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#33262E" />
 <title>올림포스 도시</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8F%9B%EF%B8%8F</text></svg>" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" />
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" />
+<link rel="preload" href="assets/fonts/Galmuri11.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="assets/ui/icons.css?v=10" />
+<link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <header id="topbar">
-    <div class="brand">🏛️ 올림포스 도시</div>
-    <div class="account-badge" id="account-badge" hidden>
-      <span class="icon">👤</span><span id="player-nickname-label"></span>
-      <button id="btn-logout" title="로그아웃">로그아웃</button>
+    <div class="hud-plate">
+      <span class="hud-crest"><i class="ic24 ic-temple"></i></span>
+      <div class="hud-who">
+        <div class="hud-name"><span class="account-badge" id="account-badge" hidden><span id="player-nickname-label"></span></span><span class="hud-lv" id="hud-castle-level">Lv.1</span></div>
+        <div class="hud-stats">
+          <span class="res stat" title="수성 방어력(방어탑)"><i class="ic ic-shield"></i><span class="amt" id="defense-score">+0%</span></span>
+          <span class="res stat" title="보유 병사"><i class="ic ic-helm"></i><span class="amt" id="troop-count">0</span></span>
+        </div>
+      </div>
     </div>
     <div class="resources">
-      <div class="res" data-res="food"><span class="icon">🌾</span><span class="amt" id="res-food">0</span><span class="cap">/<span id="cap-food">0</span></span><span class="rate" id="rate-food">+0.0/s</span></div>
-      <div class="res" data-res="wood"><span class="icon">🪵</span><span class="amt" id="res-wood">0</span><span class="cap">/<span id="cap-wood">0</span></span><span class="rate" id="rate-wood">+0.0/s</span></div>
-      <div class="res" data-res="stone"><span class="icon">🪨</span><span class="amt" id="res-stone">0</span><span class="cap">/<span id="cap-stone">0</span></span><span class="rate" id="rate-stone">+0.0/s</span></div>
-      <div class="res" data-res="gold"><span class="icon">🪙</span><span class="amt" id="res-gold">0</span><span class="rate" id="rate-gold">+0.0/s</span></div>
-      <div class="res stat" title="수성 방어력(방어탑)"><span class="icon">🛡️</span><span class="amt" id="defense-score">+0%</span></div>
-      <div class="res stat"><span class="icon">🪖</span><span class="amt" id="troop-count">0</span></div>
+      <div class="res" data-res="food" title="식량"><i class="ic24 ic-food"></i><div class="res-body"><div class="res-line"><span class="amt" id="res-food">0</span><span class="cap">/<span id="cap-food">0</span></span></div><div class="gauge"><i id="bar-food"></i></div><span class="rate" id="rate-food">+0.0/s</span></div></div>
+      <div class="res" data-res="wood" title="목재"><i class="ic24 ic-wood"></i><div class="res-body"><div class="res-line"><span class="amt" id="res-wood">0</span><span class="cap">/<span id="cap-wood">0</span></span></div><div class="gauge"><i id="bar-wood"></i></div><span class="rate" id="rate-wood">+0.0/s</span></div></div>
+      <div class="res" data-res="stone" title="석재"><i class="ic24 ic-stone"></i><div class="res-body"><div class="res-line"><span class="amt" id="res-stone">0</span><span class="cap">/<span id="cap-stone">0</span></span></div><div class="gauge"><i id="bar-stone"></i></div><span class="rate" id="rate-stone">+0.0/s</span></div></div>
+      <div class="res" data-res="gold" title="금화"><i class="ic24 ic-gold"></i><div class="res-body"><div class="res-line"><span class="amt" id="res-gold">0</span></div><span class="rate" id="rate-gold">+0.0/s</span></div></div>
     </div>
-    <div class="topbar-actions">
-      <button id="btn-worldmap">⚔️ 정복</button>
-      <button id="btn-worldcastles">🏯 침략</button>
-      <button id="btn-raid">👑 보스 레이드</button>
-      <button id="btn-inventory">🎒 인벤토리</button>
-      <button id="btn-army">⚔️ 군대</button>
-      <button id="btn-auto-assign" title="아직 어떤 건물에도 배치되지 않은 영웅을 특성에 맞는 건물에 자동으로 배치합니다">🤖 영웅 자동 배치</button>
-      <button id="btn-heroes">🦸 보유 영웅</button>
-      <button id="btn-codex">📖 영웅 도감</button>
-      <button id="btn-quests">📜 업적<span id="quest-badge" class="nav-badge" hidden>0</span></button>
-      <button id="btn-leaderboard">🏆 랭킹</button>
-      <button id="btn-mailbox">✉️ 우편함<span id="mail-badge" class="nav-badge" hidden>0</span></button>
-      <button id="btn-help">📖 설명서</button>
-      <button id="btn-end-game" title="게임 종료">🚪 종료</button>
-      <button id="btn-reset-game" title="게임 데이터 초기화">↺</button>
+    <div class="hud-tools">
+      <button id="btn-quests" class="btn-icon" title="일일 업적" aria-label="일일 업적"><i class="ic24 ic-scroll"></i><span id="quest-badge" class="nav-badge" hidden>0</span></button>
+      <button id="btn-mailbox" class="btn-icon" title="우편함" aria-label="우편함"><i class="ic24 ic-mail"></i><span id="mail-badge" class="nav-badge" hidden>0</span></button>
+      <button id="btn-leaderboard" class="btn-icon" title="랭킹" aria-label="랭킹"><i class="ic24 ic-trophy"></i></button>
+      <button id="btn-help" class="btn-icon" title="설명서" aria-label="설명서"><i class="ic24 ic-help"></i></button>
+      <button id="btn-menu" class="btn-icon" title="메뉴" aria-label="메뉴" aria-expanded="false" aria-controls="menu-pop"><i class="ic24 ic-gear"></i></button>
+      <div class="menu-pop" id="menu-pop" hidden>
+        <button id="btn-logout">👤 로그아웃</button>
+        <button id="btn-end-game" title="게임 종료">🚪 게임 종료</button>
+        <button id="btn-reset-game" title="게임 데이터 초기화">↺ 데이터 초기화</button>
+      </div>
     </div>
   </header>
 
+  <!-- 도시 지도 — 끌어서 이동, 휠·손가락으로 확대. 지형과 성벽은 미리 그린 픽셀 그림이고
+       건물·몬스터·사람이 그 위에 원본 픽셀 좌표로 놓인다(game.js "도시 배치") -->
   <div class="city-viewport" id="city-viewport">
-    <div class="kingdom-stage" id="kingdom-stage">
-      <div class="monster-col" id="monster-col-left"></div>
-      <div class="city-core">
-        <div class="wall-frame" id="wall-frame">
-          <span class="wall-badge" id="wall-badge"></span>
-          <div class="board-wrap"><main id="board"></main></div>
-        </div>
-        <div class="kingdom-label" id="kingdom-label">🗺️ 왕국을 둘러싼 야생 지역</div>
+    <div class="city-pan" id="city-pan">
+      <div class="kingdom-stage" id="kingdom-stage">
+        <img class="city-ground" src="assets/board/ground.png" alt="" draggable="false" />
+        <img class="city-wall" id="wall-back" src="assets/board/wall_0_back.png" alt="" draggable="false" />
+        <div class="city-layer" id="life-layer"></div>
+        <main class="city-layer" id="board"></main>
+        <img class="city-wall front" id="wall-front" src="assets/board/wall_0_front.png" alt="" draggable="false" />
+        <div class="city-layer" id="monster-col-left"></div>
+        <div class="city-layer" id="monster-col-right"></div>
+        <div class="city-layer" id="march-layer"></div>
+        <div class="wall-frame" id="wall-frame"><span class="wall-badge" id="wall-badge" role="button" tabindex="0"></span></div>
       </div>
-      <div class="monster-col" id="monster-col-right"></div>
+    </div>
+    <div class="map-tools">
+      <button id="btn-zoom-in" class="btn-icon" title="확대" aria-label="확대"><i class="ic ic-plus"></i></button>
+      <button id="btn-zoom-out" class="btn-icon" title="축소" aria-label="축소"><i class="minus"></i></button>
+      <button id="btn-zoom-home" class="btn-icon" title="성으로 이동" aria-label="성으로 이동"><i class="ic ic-castle"></i></button>
     </div>
   </div>
+
+  <nav id="dock" aria-label="주요 메뉴">
+    <button id="btn-worldmap"><i class="ic24 ic-swords"></i><span>정복</span></button>
+    <button id="btn-worldcastles"><i class="ic24 ic-torch"></i><span>침략</span></button>
+    <button id="btn-raid"><i class="ic24 ic-skull"></i><span>레이드</span></button>
+    <button id="btn-army"><i class="ic24 ic-helm"></i><span>군대</span></button>
+    <button id="btn-heroes"><i class="ic24 ic-hero"></i><span>영웅</span></button>
+    <button id="btn-codex"><i class="ic24 ic-book"></i><span>도감</span></button>
+    <button id="btn-inventory"><i class="ic24 ic-bag"></i><span>가방</span></button>
+  </nav>
 
   <!-- 정복 화면(모달이 아닌 화면 전체 전환) — 기존 월드맵의 새 이름이자 새 콘텐츠.
        거대한 타일 그리드에서 실제 플레이어끼리 공격/수성전을 벌이는 PvP 맵 -->
@@ -79,7 +100,7 @@
        플레이할 수 있게 진행 상황을 서버 계정에 귀속시킨다 -->
   <div class="screen screen-title" id="screen-login">
     <div class="title-card">
-      <div class="title-logo">🏛️ 올림포스 도시</div>
+      <div class="title-logo"><span>올림포스 도시</span></div>
       <p class="title-tagline">닉네임과 비밀번호로 계정을 만들면,<br>다른 기기에서도 같은 진행 상황을 이어서 즐길 수 있습니다.</p>
       <form id="login-form" class="login-form" autocomplete="on">
         <input id="login-nickname" name="nickname" type="text" placeholder="닉네임 (2~16자, 정복 맵에 표시됩니다)" maxlength="16" autocomplete="username" required />
@@ -97,7 +118,7 @@
   <!-- 타이틀 화면 -->
   <div class="screen screen-title" id="screen-title" hidden>
     <div class="title-card">
-      <div class="title-logo">🏛️ 올림포스 도시</div>
+      <div class="title-logo"><span>올림포스 도시</span></div>
       <p class="title-tagline">신들이 지켜보는 땅에, 첫 도시를 세운다.</p>
       <div class="title-actions">
         <button id="btn-start-game">▶ 게임 시작</button>
@@ -109,7 +130,7 @@
   <!-- 메인 튜토리얼(타이틀 화면) — 주요 콘텐츠를 한 번씩 훑어보는 안내 캐러셀 -->
   <div class="modal-overlay" id="modal-tutorial" hidden>
     <div class="modal modal-narrow">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>📖 게임 둘러보기</h2>
       <div id="tutorial-step-body"></div>
       <div class="tutorial-nav">
@@ -123,7 +144,7 @@
   <!-- 정복 맵 전투 결과 알림(공격자/피공격자 공통) -->
   <div class="modal-overlay" id="modal-battle-report" hidden>
     <div class="modal modal-narrow">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2 id="battle-report-title"></h2>
       <div id="battle-report-body"></div>
     </div>
@@ -132,7 +153,7 @@
   <!-- 정복 해금 튜토리얼 팝업 -->
   <div class="modal-overlay" id="modal-conquest-tutorial" hidden>
     <div class="modal modal-narrow">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>⚔️ 정복이 해금되었습니다!</h2>
       <div id="conquest-tutorial-body"></div>
     </div>
@@ -141,7 +162,7 @@
   <!-- 종료 화면 -->
   <div class="screen screen-title" id="screen-outro" hidden>
     <div class="title-card">
-      <div class="title-logo">🏛️ 올림포스 도시</div>
+      <div class="title-logo"><span>올림포스 도시</span></div>
       <p class="title-tagline">플레이해주셔서 감사합니다.<br>진행 상황이 저장되었습니다.<br>이제 이 탭을 닫으셔도 됩니다.</p>
     </div>
   </div>
@@ -153,7 +174,7 @@
     <div id="log-panel" class="log-panel" hidden>
       <div class="log-panel-head">
         <span>📜 활동 로그</span>
-        <button class="log-panel-close" id="btn-log-close">✕</button>
+        <button class="log-panel-close" id="btn-log-close"><i class="x-mark"></i></button>
       </div>
       <div id="activity-log" class="log-panel-body"></div>
     </div>
@@ -165,7 +186,7 @@
   <!-- 건물 상세/배치 모달 -->
   <div class="modal-overlay" id="modal-building" hidden>
     <div class="modal modal-xwide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="building-modal-body"></div>
     </div>
   </div>
@@ -173,7 +194,7 @@
   <!-- 설명서 모달 -->
   <div class="modal-overlay" id="modal-help" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="help-modal-body"></div>
     </div>
   </div>
@@ -181,8 +202,9 @@
   <!-- 보유 영웅 모달 -->
   <div class="modal-overlay" id="modal-heroes" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>🦸 보유 영웅</h2>
+      <div class="heroes-tools"><button id="btn-auto-assign" class="btn-green" title="아직 어떤 건물에도 배치되지 않은 영웅을 특성에 맞는 건물에 자동으로 배치합니다">🤖 건물에 자동 배치</button><span class="hr-note">쉬고 있는 영웅을 특성에 맞는 건물로 보냅니다</span></div>
       <div class="codex-grid" id="heroes-grid"></div>
       <div id="heroes-detail"></div>
     </div>
@@ -191,7 +213,7 @@
   <!-- 여관 모달 -->
   <div class="modal-overlay" id="modal-tavern" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>🍺 여관 — 신탁이 보낸 영웅들</h2>
       <div class="modal-cols tavern-panel">
         <div class="modal-section col" id="tavern-status-section"></div>
@@ -220,7 +242,7 @@
   <!-- 여관 확률표 모달 -->
   <div class="modal-overlay" id="modal-tavern-odds" hidden>
     <div class="modal modal-narrow">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="tavern-odds-body"></div>
     </div>
   </div>
@@ -229,7 +251,7 @@
        차지하는 전용 모달로 다른 등급과 체감 차이를 확실히 준다 -->
   <div class="modal-overlay reveal-overlay" id="modal-hero-reveal" hidden>
     <div class="modal modal-narrow hero-reveal-modal">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="hero-reveal-body"></div>
     </div>
   </div>
@@ -237,7 +259,7 @@
   <!-- 몬스터 공격 모달 -->
   <div class="modal-overlay" id="modal-monster" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="monster-modal-body"></div>
     </div>
   </div>
@@ -245,7 +267,7 @@
   <!-- 보스 레이드 모달 -->
   <div class="modal-overlay" id="modal-raid" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="raid-modal-body"></div>
     </div>
   </div>
@@ -253,7 +275,7 @@
   <!-- 레이드 전투 팝업 — 진군 없이 곧장 전투 연출 + 완료 즉시 결과(승패/보상) 표시 -->
   <div class="modal-overlay" id="modal-raid-battle" hidden>
     <div class="modal modal-narrow">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="raid-battle-modal-body"></div>
     </div>
   </div>
@@ -261,7 +283,7 @@
   <!-- 침략 모달 — 월드맵 성(NPC 20개), 정복(PvP) 맵과 별개인 PvE 침공 대상 -->
   <div class="modal-overlay" id="modal-worldcastles" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="worldcastles-modal-body"></div>
     </div>
   </div>
@@ -269,7 +291,7 @@
   <!-- 인벤토리 모달 -->
   <div class="modal-overlay" id="modal-inventory" hidden>
     <div class="modal modal-narrow">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="inventory-modal-body"></div>
     </div>
   </div>
@@ -277,7 +299,7 @@
   <!-- 군대 편성 모달 -->
   <div class="modal-overlay" id="modal-army" hidden>
     <div class="modal modal-xwide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <div id="army-modal-body"></div>
     </div>
   </div>
@@ -285,7 +307,7 @@
   <!-- 일일 업적/퀘스트 모달 -->
   <div class="modal-overlay" id="modal-quests" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>📜 일일 업적</h2>
       <p class="quests-reset-label" id="quests-reset-label"></p>
       <div class="quests-list" id="quests-list"></div>
@@ -295,7 +317,7 @@
   <!-- 랭킹(순위표) 모달 -->
   <div class="modal-overlay" id="modal-leaderboard" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>🏆 랭킹</h2>
       <p class="leaderboard-me" id="leaderboard-me"></p>
       <div class="leaderboard-list" id="leaderboard-list"></div>
@@ -305,7 +327,7 @@
   <!-- 우편함 모달 -->
   <div class="modal-overlay" id="modal-mailbox" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>✉️ 우편함 <button id="btn-mailbox-read-all" class="btn-small">모두 읽음</button></h2>
       <div class="mailbox-list" id="mailbox-list"></div>
     </div>
@@ -314,7 +336,7 @@
   <!-- 도감 모달 -->
   <div class="modal-overlay" id="modal-codex" hidden>
     <div class="modal modal-wide">
-      <button class="modal-close" data-close>✕</button>
+      <button class="modal-close" data-close><i class="x-mark"></i></button>
       <h2>📖 영웅 도감 <span id="codex-progress"></span></h2>
       <div class="codex-filters" id="codex-filters"></div>
       <div class="codex-grid" id="codex-grid"></div>
@@ -323,6 +345,7 @@
   </div>
 
   <script src="data/heroes.js"></script>
-  <script src="game.js?v=9"></script>
+  <script src="icons.js?v=10"></script>
+  <script src="game.js?v=10"></script>
 </body>
 </html>

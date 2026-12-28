@@ -1,23 +1,29 @@
 """올림포스 도시 에셋 공용 키트 — 재질·부품·조명·카메라.
 
-모든 스프라이트는 같은 직교 카메라(방위 45도, 고도 35도)와 같은 태양으로 렌더한다.
-1유닛 = 도시 화면 64px. 건물 정면은 -y(화면 왼쪽 아래), 옆면은 +x(화면 오른쪽 아래).
+모든 스프라이트는 같은 직교 카메라(방위 45도, 고도 30도 = 2:1 픽셀 등각)와 같은 태양으로 렌더한다.
+x로 1유닛 = 화면 (+12, +6)px, y로 1유닛 = (+12, -6)px, 높이 1유닛 = 14.7px (원본 픽셀 기준).
+건물 정면은 -y(화면 왼쪽 아래), 옆면은 +x(화면 오른쪽 아래).
+렌더는 원본의 SS배로 뽑고 pixelize.py가 줄이면서 팔레트·외곽선을 입힌다.
 """
 import bpy, math, os, random
 from mathutils import Vector, Matrix, noise
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.environ.get("ART_OUT", os.path.join(ROOT, "tools/art/out"))
-EL, AZ = 35.0, 45.0
+EL, AZ = 30.0, 45.0
+PPU = 12 * math.sqrt(2)  # 1유닛당 원본 픽셀
+SS = 4
+U = 1.0   # 모델 단위(괴물은 1 = 10cm로 짓는다: U = PPU/ppu 만큼 재질 크기를 키운다)
+ZK = 1.0  # 깊이 패스 배율
 M = {}
 PAL = {
     # 이름: (색, 거칠기, 금속, 얼룩 세기, 얼룩 크기, AO 세기)
-    "marble": ("#F4ECDD", .5, 0, .05, 3, .5), "marble2": ("#DDCFB8", .65, 0, .08, 3, .55),
+    "marble": ("#E9DFCD", .5, 0, .05, 3, .5), "marble2": ("#CDBEA5", .65, 0, .08, 3, .55),
     "stone": ("#B0A898", .85, 0, .15, 3, .55), "stoneD": ("#827B70", .9, 0, .16, 3, .55), "stoneL": ("#CFC6B4", .85, 0, .1, 3, .55),
     "roof": ("#D8683C", .6, 0, .15, 5, .5), "roofD": ("#AE4D2D", .7, 0, .12, 5, .5),
     "blue": ("#2F74B5", .45, 0, .09, 4, .5), "blueD": ("#215589", .5, 0, .08, 4, .5),
     "gold": ("#F5B92E", .26, .7, .03, 3, .3), "bronze": ("#B9763A", .35, .7, .06, 4, .4), "iron": ("#7D8791", .35, .7, .06, 4, .4),
-    "plaster": ("#F7E6C8", .8, 0, .06, 3, .55), "mud": ("#D9AE7C", .9, 0, .12, 3, .55),
+    "plaster": ("#EED9B4", .8, 0, .06, 3, .55), "mud": ("#D9AE7C", .9, 0, .12, 3, .55),
     "wood": ("#9A6538", .75, 0, .16, 6, .55), "woodL": ("#C08D55", .75, 0, .14, 6, .5), "woodD": ("#65412A", .8, 0, .14, 6, .5), "door": ("#46301F", .7, 0, .08, 6, .4),
     "thatch": ("#DDB55C", .95, 0, .2, 9, .55), "thatchD": ("#B98F40", .95, 0, .2, 9, .55),
     "grass": ("#82B54C", .95, 0, .12, .5, .35), "grass2": ("#97C65A", .95, 0, .1, 1.2, .3), "grassD": ("#6BA043", .95, 0, .12, 1.0, .35),
@@ -34,23 +40,24 @@ def lin(h):
     return [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
 
 def mat(name, spec=None):
+    if not isinstance(name, str): return name
     if name in M: return M[name]
     emit = 0
-    if name == "win": spec, emit = ("#FFD27A", .5, 0, .0, 3, 0), 1.0
-    if name == "fire": spec, emit = ("#FF9A2E", .5, 0, .1, 3, 0), 2.4
-    if name == "glow": spec, emit = ("#8FE6FF", .4, 0, .0, 3, 0), 1.3
+    if name == "win": spec, emit = ("#FFC65E", .5, 0, .0, 3, 0), .75
+    if name == "fire": spec, emit = ("#FF8A24", .6, 0, .3, 5, 0), .42
+    if name == "glow": spec, emit = ("#6FD0F5", .4, 0, .0, 3, 0), .5
     if spec is None: spec = PAL[name] if name in PAL else (name, .6, 0, .06, 4, .45)
     hexc, rough, metal, var, scale, ao = spec
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; L = nt.links; b = N["Principled BSDF"]
     b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
     col = lin(hexc)
-    tc = N.new("ShaderNodeNewGeometry"); n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale; n.inputs["Detail"].default_value = 3
+    tc = N.new("ShaderNodeNewGeometry"); n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale/U; n.inputs["Detail"].default_value = 3
     L.new(tc.outputs["Position"], n.inputs["Vector"])
     r = N.new("ShaderNodeMapRange")
     for k, v in (("From Min", .3), ("From Max", .7), ("To Min", 1 - var), ("To Max", 1 + var)): r.inputs[k].default_value = v
     L.new(n.outputs["Fac"], r.inputs["Value"]); fac = r.outputs[0]
     if ao:
-        a = N.new("ShaderNodeAmbientOcclusion"); a.inputs["Distance"].default_value = .35; a.samples = 5
+        a = N.new("ShaderNodeAmbientOcclusion"); a.inputs["Distance"].default_value = .35*U; a.samples = 5
         ar = N.new("ShaderNodeMapRange"); ar.inputs["To Min"].default_value = 1 - ao; L.new(a.outputs["AO"], ar.inputs["Value"])
         mu = N.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; L.new(fac, mu.inputs[0]); L.new(ar.outputs[0], mu.inputs[1]); fac = mu.outputs[0]
     vm = N.new("ShaderNodeVectorMath"); vm.operation = "SCALE"; vm.inputs[0].default_value = col; L.new(fac, vm.inputs["Scale"])
@@ -161,7 +168,7 @@ def crenels_round(x, y, z, r, m, k=9, s=.18, h=.2):
 def crenels_box(x, y, z, w, d, m, s=.2, h=.2, step=.42):
     for axis, L, off in ((0, w, d), (1, d, w)):
         k = max(2, round(L/step)); 
-        for i in range(k+1):
+        for i in range(k+1) if axis == 0 else range(1, k):
             t = -L/2+i*L/k
             for sg in (-1, 1):
                 px, py = (t, sg*off/2) if axis == 0 else (sg*off/2, t); box(x+px, y+py, z, s, s, h, m, .02)
@@ -219,7 +226,7 @@ def tuft(x, y, z=0, s=1, seed=0):
     for i in range(5): a = r.uniform(0, 6.3); tube((x, y, z), (x+.09*s*math.cos(a), y+.09*s*math.sin(a), z+r.uniform(.1, .18)*s), .018*s, "grass2", .003, 5)
 def flower(x, y, z=0, m="white", s=1): tube((x, y, z), (x, y, z+.12*s), .008*s, "leaf", n=5); ball(x, y, z+.13*s, .035*s, m, (1, 1, .6))
 def brazier(x, y, z=0, s=1, m="bronze"):
-    cyl(x, y, z, .11*s, .05*s, m); cyl(x, y, z, .035*s, .5*s, m); lathe(x, y, z+.48*s, [(.05*s, 0), (.17*s, .12*s), (.17*s, .14*s)], m, 18); lathe(x, y, z+.6*s, [(.13*s, 0), (.14*s, .06*s), (.08*s, .2*s), (.005, .36*s)], "fire", 12)
+    cyl(x, y, z, .11*s, .05*s, m); cyl(x, y, z, .035*s, .5*s, m); lathe(x, y, z+.48*s, [(.05*s, 0), (.17*s, .12*s), (.17*s, .14*s)], m, 18); lathe(x, y, z+.6*s, [(.13*s, 0), (.15*s, .08*s), (.08*s, .24*s), (.005, .44*s)], "fire", 12); ball(x+.05*s, y-.09*s, z+.7*s, .085*s, "win")
 def grapes(x, y, z, s=1):
     for i in range(9): r = random.Random(i); ball(x+r.uniform(-.05, .05)*s, y+r.uniform(-.05, .05)*s, z-.02*i*s, .035*s, "grape")
 def star(x, y, z, r, m="gold"):
@@ -227,20 +234,42 @@ def star(x, y, z, r, m="gold"):
     o = prism(pts, -.05, .05, m); o.location = (x, y, z); o.rotation_euler[2] = math.radians(45); return o
 
 # ---------- 장면 ----------
-def stage(units, px, anchor=.70, samples=40, target=(0, 0, 0), py=None, catcher=True, transparent=True, sun=4.0, sky=.9, el=EL, az=AZ, elong=42):
-    """units: 화면 가로 유닛. anchor: 발판 중심이 놓일 세로 위치(0=위, 1=아래)."""
+def stage(w, h, ax=None, ay=None, samples=16, target=(0, 0, 0), sun=3.5, sky=.85, el=EL, az=AZ, elong=34, sunrot=-58, ppu=PPU):
+    """w,h: 원본 픽셀 캔버스. (ax, ay): 월드 원점이 놓일 픽셀 위치."""
+    samples = int(os.environ.get("DRAFT", samples)); ax = w/2 if ax is None else ax; ay = h*.72 if ay is None else ay; big = max(w, h)
     sc = bpy.context.scene; sc.render.engine = "CYCLES"; c = sc.cycles
-    c.samples = samples; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.max_bounces = 4; c.diffuse_bounces = 2; c.glossy_bounces = 2; c.use_adaptive_sampling = True; c.adaptive_threshold = .03
-    sc.render.resolution_x = px; sc.render.resolution_y = py or px; sc.render.film_transparent = transparent; sc.render.image_settings.color_mode = "RGBA" if transparent else "RGB"
-    sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"; sc.render.use_persistent_data = False
-    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (.66, .80, 1, 1); bg.inputs[1].default_value = sky
-    l = bpy.data.lights.new("sun", "SUN"); l.energy = sun; l.angle = math.radians(5); l.color = (1, .91, .77); lo = bpy.data.objects.new("sun", l); sc.collection.objects.link(lo); lo.rotation_euler = (math.radians(elong), 0, math.radians(-58))
-    cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = units if px >= (py or px) else units*(py/px); co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
+    c.samples = samples; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.max_bounces = 4; c.diffuse_bounces = 2; c.glossy_bounces = 2; c.use_adaptive_sampling = False
+    sc.render.resolution_x = w*SS; sc.render.resolution_y = h*SS; sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"
+    sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"
+    wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; bg = wd.node_tree.nodes["Background"]; bg.inputs[0].default_value = (.66, .80, 1, 1); bg.inputs[1].default_value = sky
+    l = bpy.data.lights.new("sun", "SUN"); l.energy = sun; l.angle = math.radians(2); l.color = (1, .92, .80); lo = bpy.data.objects.new("sun", l); sc.collection.objects.link(lo); lo.rotation_euler = (math.radians(elong), 0, math.radians(sunrot))
+    cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = big/ppu; co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
     e, a = math.radians(el), math.radians(az-90); d = Vector((math.cos(e)*math.cos(a), math.cos(e)*math.sin(a), math.sin(e))); co.location = Vector(target)+d*60; co.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler(); cam.clip_end = 200
-    cam.shift_y = (anchor-.5)*((py or px)/max(px, py or px))
-    if catcher:
+    cam.shift_x = (w/2-ax)/big; cam.shift_y = (ay-h/2)/big
+def shot(name, shadow=True, shelong=None):
+    """본체(name.png), 면 방향(name.n.png), 깊이(name.z.png), 그림자(name.sh.png)를 렌더한다."""
+    sc = bpy.context.scene; p = os.path.join(OUT, name); os.makedirs(os.path.dirname(p), exist_ok=True); vl = sc.view_layers[0]; vl.use_pass_normal = vl.use_pass_z = True
+    sc.use_nodes = True; nt = sc.node_tree; nt.nodes.clear(); rl = nt.nodes.new("CompositorNodeRLayers"); cp = nt.nodes.new("CompositorNodeComposite"); nt.links.new(rl.outputs["Image"], cp.inputs["Image"])
+    fo = nt.nodes.new("CompositorNodeOutputFile"); fo.base_path = os.path.dirname(p); fo.format.file_format = "PNG"; fo.format.color_depth = "16"; fo.format.color_mode = "RGB"; fo.format.color_management = "OVERRIDE"; fo.format.view_settings.view_transform = "Raw"
+    b = os.path.basename(p); fo.file_slots.clear(); fo.file_slots.new(b+".n."); fo.file_slots.new(b+".z.")
+    sep = nt.nodes.new("CompositorNodeSeparateXYZ"); com = nt.nodes.new("CompositorNodeCombineXYZ"); nt.links.new(rl.outputs["Normal"], sep.inputs[0])
+    for i in range(3): m = nt.nodes.new("CompositorNodeMath"); m.operation = "MULTIPLY_ADD"; m.inputs[1].default_value = .5; m.inputs[2].default_value = .5; nt.links.new(sep.outputs[i], m.inputs[0]); nt.links.new(m.outputs[0], com.inputs[i])
+    nt.links.new(com.outputs[0], fo.inputs[0]); mr = nt.nodes.new("CompositorNodeMapRange"); mr.use_clamp = True
+    for i, v in ((1, 60-20*ZK), (2, 60+20*ZK), (3, 0), (4, 1)): mr.inputs[i].default_value = v
+    nt.links.new(rl.outputs["Depth"], mr.inputs[0]); nt.links.new(mr.outputs[0], fo.inputs[1])
+    sc.render.filepath = p+".png"; bpy.ops.render.render(write_still=True); f = f"{sc.frame_current:04d}.png"
+    for k in "nz": os.replace(f"{p}.{k}.{f}", f"{p}.{k}.png")
+    sc.use_nodes = False
+    if shadow:
         o = mesh([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [(0, 1, 2, 3)]); o.is_shadow_catcher = True
-def shot(name):
-    p = os.path.join(OUT, name + ".png"); os.makedirs(os.path.dirname(p), exist_ok=True); bpy.context.scene.render.filepath = p; bpy.ops.render.render(write_still=True); print("SHOT", name, flush=True)
+        if shelong is not None:  # 키 큰 물체는 그림자를 발밑으로 모은다
+            for l in [x for x in bpy.data.objects if x.type == "LIGHT"]:
+                if l.name.startswith("sun"): l.rotation_euler[0] = math.radians(shelong)
+                else: l.hide_render = True
+        sc.render.resolution_x //= SS; sc.render.resolution_y //= SS; sc.cycles.samples = 24; sc.render.filepath = p+".sh.png"; bpy.ops.render.render(write_still=True)
+    print("SHOT", name, flush=True)
+def shard(names):
+    """SHARD=i/n 이면 n등분한 i번째 몫만 처리(병렬 렌더용)."""
+    i, n = map(int, os.environ.get("SHARD", "0/1").split("/")); return names[i::n]
 def argv():
     import sys; return sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
