@@ -233,7 +233,7 @@
     { id: "hero9", cat: "hero", name: "제우스의 초대", reqAcademy: 19, reqBuilding: { type: "여관", level: 18 }, cost: { wood: 3696, stone: 3696, food: 3696, gold: 3296 }, effect: { rarityBoost: 0.6, recruitCostPercent: -3 } },
     { id: "hero10", cat: "hero", name: "신들의 축제", reqAcademy: 20, reqBuilding: { type: "여관", level: 20 }, cost: { wood: 8322, stone: 8322, food: 8322, gold: 7397 }, effect: { rarityBoost: 0.7, resetCostPercent: -5 } },
   ];
-  const RESEARCH_CAT_LABEL = { combat: "⚔️ 전투연구", econ: "💰 경영연구", hero: "🍀 영웅 획득 연구" };
+  const RESEARCH_CAT_LABEL = { combat: "전투", econ: "경영", hero: "영웅 획득" };
   let academyTab = "combat";
 
   // ---------- 야생 지역: 몬스터 ----------
@@ -912,6 +912,13 @@
     if (!cost) return;
     Object.entries(cost).forEach(([r, v]) => { state.res[r] -= v; });
   }
+  // 능력치는 아이콘만 늘어놓지 않고 이름을 붙여 보여준다: [["공격", 120], ...]
+  const STAT_LABEL = { atk: "공격", def: "방어", hp: "체력" };
+  function statsHTML(pairs, big) {
+    return `<div class="stats${big ? " big" : ""}">${pairs.map(([k, v]) => `<span>${k}<b>${typeof v === "number" ? v.toLocaleString() : v}</b></span>`).join("")}</div>`;
+  }
+  function combatStatsHTML(o, big) { return statsHTML([["공격", o.atk], ["방어", o.def], ["체력", o.hp]], big); }
+  function costHTML(cost) { return `<span class="cost">${costText(cost).split(" ").map((c) => `<span>${c}</span>`).join(" ")}</span>`; }
   function costText(cost) {
     if (!cost) return "무료";
     return Object.entries(cost).map(([r, v]) => `${RES_LABEL[r]}${v.toLocaleString()}`).join(" ");
@@ -952,18 +959,18 @@
     const pct = heroTraitPercent(hero, trait).toFixed(1);
     if (trait.type === "combat") {
       const label = trait.statKey === "atk" ? "공격력" : trait.statKey === "def" ? "방어력" : "체력";
-      return `⚔️ ${trait.name}${trait.signature ? " ✨" : ""}: 부대 ${label} +${pct}%`;
+      return `<b>${trait.name}</b>${trait.signature ? " (고유)" : ""}: 부대 ${label} +${pct}%`;
     }
     if (trait.type === "movement") {
-      return `🐎 ${trait.name}${trait.signature ? " ✨" : ""}: 이동 속도 +${pct}%`;
+      return `<b>${trait.name}</b>${trait.signature ? " (고유)" : ""}: 이동 속도 +${pct}%`;
     }
     if (trait.type === "cargo") {
-      return `🚚 ${trait.name}${trait.signature ? " ✨" : ""}: 수송량 +${pct}%`;
+      return `<b>${trait.name}</b>${trait.signature ? " (고유)" : ""}: 수송량 +${pct}%`;
     }
     if (trait.building === "병영") {
-      return `🕒 ${trait.name}${trait.signature ? " ✨" : ""}: 훈련 시간 -${pct}%`;
+      return `<b>${trait.name}</b>${trait.signature ? " (고유)" : ""}: 훈련 시간 -${pct}%`;
     }
-    return `🏛️ ${trait.name}${trait.signature ? " ✨" : ""}: ${trait.building} +${pct}%`;
+    return `<b>${trait.name}</b>${trait.signature ? " (고유)" : ""}: ${trait.building} +${pct}%`;
   }
   // 별 배지("★N") + 강화 배지("+N강", 있을 때만)를 함께 그려주는 공용 헬퍼
   function heroBadgeHTML(heroId) {
@@ -1068,7 +1075,7 @@
     const rows = levelUpRequirementRows(tileId);
     return `
       <div class="req-list">
-        <div class="req-title">🔒 다음 레벨(Lv.${tile.level + 1}) 조건</div>
+        <div class="req-title">Lv.${tile.level + 1} 조건</div>
         ${rows.length
           ? rows.map((r) => `<div class="req-row ${r.ok ? "ok" : "blocked"}">${r.ok ? "✅" : "❌"} ${r.label} ${r.progressLabel}</div>`).join("")
           : `<div class="req-row ok">✅ 조건 없음</div>`}
@@ -1250,9 +1257,9 @@
     const wrap = document.getElementById("quests-list");
     if (!wrap) return;
     const resetLabel = document.getElementById("quests-reset-label");
-    if (resetLabel) resetLabel.textContent = `⏳ 다음 초기화까지 ${formatCountdownShort(Math.max(0, state.dailyQuests.resetAt - Date.now()))}`;
+    if (resetLabel) resetLabel.textContent = `다음 초기화까지 ${formatCountdownShort(Math.max(0, state.dailyQuests.resetAt - Date.now()))}`;
     wrap.innerHTML = DAILY_QUEST_DEFS.map((q) => {
-      const val = Math.min(questProgressValue(q), q.target);
+      const val = Math.floor(Math.min(questProgressValue(q), q.target));
       const done = questComplete(q);
       const claimed = !!state.dailyQuests.claimed[q.id];
       const pct = Math.round((val / q.target) * 100);
@@ -1264,7 +1271,7 @@
             <div class="quest-progress-bar"><div class="quest-progress-fill" style="width:${pct}%"></div></div>
             <div class="quest-progress-text">${val.toLocaleString()} / ${q.target.toLocaleString()}</div>
           </div>
-          <span class="quest-reward">${costText(q.reward)}</span>
+          <span class="quest-reward">${costHTML(q.reward)}</span>
           <button class="quest-claim-btn" data-quest="${q.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "완료" : done ? "수령" : "진행중"}</button>
         </div>
       `;
@@ -1992,7 +1999,7 @@
   function renderResearchHTML() {
     const cats = ["combat", "econ", "hero"];
     return `
-      <h3>📚 연구</h3>
+      <h3>연구</h3>
       <div class="research-tabs">
         ${cats.map((c) => `<button class="research-tab-btn ${c === academyTab ? "active" : ""}" data-cat="${c}">${RESEARCH_CAT_LABEL[c]}</button>`).join("")}
       </div>
@@ -2013,7 +2020,7 @@
               <div class="ri-effect">레벨당 ${describeEffectAtLevel(d.effect, 1)}${level > 0 ? `<br><span class="hr-note">현재 총합: ${describeEffectAtLevel(d.effect, level)}</span>` : ""}</div>
               ${!maxed ? `
                 ${chainBlocked ? `<div class="ri-blocked">🔒 ${prev.name}을(를) 먼저 Lv.3 이상으로 올려야 합니다</div>` : ""}
-                <div class="ri-cost">필요: ${costText(cost)}${discount > 0 ? ` <span class="enhance-badge">배치 영웅 효과 -${discount.toFixed(1)}%</span>` : ""}</div>
+                <div class="ri-cost">${costHTML(cost)}${discount > 0 ? ` <span class="enhance-badge">배치 영웅 효과 -${discount.toFixed(1)}%</span>` : ""}</div>
                 <button class="do-research" data-id="${d.id}" ${unlockable ? "" : "disabled"}>${level > 0 ? "레벨업" : "연구 시작"}</button>
               ` : ""}
             </div>`;
@@ -2047,7 +2054,7 @@
       const el = document.getElementById(`rate-${r}`);
       if (el) {
         const rate = productionRatePerSecond(r);
-        el.textContent = (rate >= 0 ? "+" : "") + rate.toFixed(1) + "/s";
+        el.textContent = (rate >= 0 ? "+" : "") + rate.toFixed(1) + "/초";
         el.classList.toggle("rate-negative", rate < 0);
       }
     });
@@ -2205,14 +2212,14 @@
     openBuildingTileId = null;
     const body = document.getElementById("building-modal-body");
     body.innerHTML = `
-      <h2>➕ 어떤 건물을 지을까요?</h2>
+      <h2>어떤 건물을 지을까요?</h2>
       <div class="type-choice-list">
         ${SELECTABLE_TYPES.map(
           (type) => `
           <div class="type-choice" data-type="${type}">
             <span class="icon">${buildingIconHTML(type, 1)}</span>
             <span class="tc-name">${type}</span>
-            <span class="tc-cost">🪙 ${BUILDING_TYPES[type].buildCostGold}</span>
+            <span class="tc-cost cost">🪙${BUILDING_TYPES[type].buildCostGold}</span>
           </div>`
         ).join("")}
       </div>
@@ -2230,9 +2237,11 @@
     const bdef = BUILDING_TYPES[tile.type];
     const body = document.getElementById("building-modal-body");
     body.innerHTML = `
-      <h2><span class="modal-icon">${buildingIconHTML(tile.type, 1)}</span>${tile.type} 건설</h2>
-      <p>필요 자원: 🪙 ${bdef.buildCostGold}</p>
-      <button id="do-build">건설하기</button>
+      <h2>${tile.type} 건설</h2>
+      <div class="modal-cols"><div><div class="stage">${buildingIconHTML(tile.type, 1)}</div></div><div>
+        <p class="building-desc">${bdef.desc || ""}</p>
+        <button id="do-build">건설 <span class="cost">🪙${bdef.buildCostGold}</span></button>
+      </div></div>
     `;
     body.querySelector("#do-build").addEventListener("click", () => build(tileId));
     openModal("modal-building");
@@ -2250,19 +2259,19 @@
     const totalCost = {};
     Object.entries(type.cost).forEach(([r, v]) => { totalCost[r] = v * count; });
     const seconds = Math.max(1, Math.round((type.trainSeconds * count) / (1 + (cooldownPercent || 0) / 100)));
-    return `${costText(totalCost)} · ${seconds}s`;
+    return `${costText(totalCost)} · ${formatTimer(seconds)}`;
   }
   function renderTroopTrainingHTML(tileId) {
     const tile = state.tiles[tileId];
     if (tile.training) {
       const t = TROOP_TYPES_BY_KEY[tile.training.type];
       const pct = Math.round(100 * (1 - tile.training.timeLeft / tile.training.total));
-      return `<div class="training-status">🪖 ${t.name} ${tile.training.count}명 훈련 중 — ${tile.training.timeLeft}s 남음 (${pct}%)</div>`;
+      return `<div class="training-status">${t.name} ${tile.training.count}명 훈련 중, ${formatTimer(tile.training.timeLeft)} 남음 (${pct}%)</div>`;
     }
     const cooldownPercent = bonusPercentFor(tileId);
     return `
       <div class="troop-types">
-        ${cooldownPercent > 0 ? `<div class="tt-cooldown-note">🕒 배치된 영웅 효과로 훈련 시간 -${cooldownPercent.toFixed(1)}%</div>` : ""}
+        ${cooldownPercent > 0 ? `<div class="tt-cooldown-note">배치된 영웅 효과로 훈련 시간 -${cooldownPercent.toFixed(1)}%</div>` : ""}
         ${TROOP_TYPES.map((t) => {
           const locked = t.unlockLevel > tile.level;
           const maxAfford = locked ? 0 : maxAffordableTrainCount(t);
@@ -2271,10 +2280,10 @@
           <div class="troop-type-row ${locked ? "locked" : ""}">
             <div class="tt-head">
               <span class="tt-name">${t.name}${locked ? ` (Lv.${t.unlockLevel} 필요)` : ""}</span>
-              <span class="tt-cost">${costText(t.cost)}/명 · ${t.trainSeconds}s/명</span>
+              <span class="tt-cost">1명당 ${costHTML(t.cost)} · ${t.trainSeconds}초</span>
             </div>
             ${!locked ? `
-            <div class="tt-stats">⚔️${t.atk} 🛡️${t.def} ❤️${t.hp} 🚚${t.capacity} 🐎${t.speed}x</div>
+            <div class="tt-stats">${statsHTML([["공격", t.atk], ["방어", t.def], ["체력", t.hp], ["수송", t.capacity], ["속도", `${t.speed}배`]])}</div>
             <div class="tt-controls">
               <input type="range" min="1" max="${Math.max(1, maxAfford)}" value="${startVal}" class="tt-count" data-key="${t.key}" ${maxAfford < 1 ? "disabled" : ""} />
               <span class="tt-count-val" data-key-val="${t.key}">${startVal}</span>
@@ -2292,7 +2301,7 @@
   function renderUpgradeStatusHTML(tileId) {
     const tile = state.tiles[tileId];
     const pct = Math.round(100 * (1 - tile.upgrading.timeLeft / tile.upgrading.total));
-    return `<div class="training-status">🏗️ Lv.${tile.upgrading.targetLevel}(으)로 레벨업 중 — ${tile.upgrading.timeLeft}s 남음 (${pct}%)</div>`;
+    return `<div class="training-status">Lv.${tile.upgrading.targetLevel}(으)로 레벨업 중, ${formatTimer(tile.upgrading.timeLeft)} 남음 (${pct}%)</div>`;
   }
 
   // 건물의 생산/기능 수치를 특정 레벨 기준으로 계산(레벨업 전/후 비교에 재사용)
@@ -2303,17 +2312,17 @@
     const prodBonus = 1 + researchPercent("productionPercent") / 100;
     const goldBonus = 1 + researchPercent("goldPercent") / 100;
     const parts = [];
-    if (bdef.base.food) parts.push(`🌾+${(bdef.base.food * level * mult * prodBonus).toFixed(1)}/s`);
-    if (bdef.base.wood) parts.push(`🪵+${(bdef.base.wood * level * mult * prodBonus).toFixed(1)}/s`);
-    if (bdef.base.stone) parts.push(`🪨+${(bdef.base.stone * level * mult * prodBonus).toFixed(1)}/s`);
-    if (bdef.base.gold) parts.push(`🪙+${(bdef.base.gold * level * mult * goldBonus).toFixed(1)}/s`);
+    if (bdef.base.food) parts.push(`🌾+${(bdef.base.food * level * mult * prodBonus).toFixed(1)}/초`);
+    if (bdef.base.wood) parts.push(`🪵+${(bdef.base.wood * level * mult * prodBonus).toFixed(1)}/초`);
+    if (bdef.base.stone) parts.push(`🪨+${(bdef.base.stone * level * mult * prodBonus).toFixed(1)}/초`);
+    if (bdef.base.gold) parts.push(`🪙+${(bdef.base.gold * level * mult * goldBonus).toFixed(1)}/초`);
     if (bdef.base.capBonus) parts.push(`창고 +${Math.round(BASE_CAP * bdef.base.capBonus * level * mult).toLocaleString()}`);
     if (tile.type === "방어탑") {
       const researchMult = 1 + researchPercent("defensePercent") / 100;
-      parts.push(`🛡️ 수성 방어력 +${Math.round(level * bdef.base.defense * researchMult * 10) / 10}%`);
+      parts.push(`수성 방어력 +${Math.round(level * bdef.base.defense * researchMult * 10) / 10}%`);
     }
-    if (tile.type === "성벽") parts.push(`🛡️ 수성 방어력 +${Math.round(level * bdef.base.defense * mult)}`);
-    if (tile.type === "병영" && bonusPercentFor(tileId) > 0) parts.push(`🕒 훈련 시간 -${bonusPercentFor(tileId).toFixed(1)}%`);
+    if (tile.type === "성벽") parts.push(`수성 방어력 +${Math.round(level * bdef.base.defense * mult)}`);
+    if (tile.type === "병영" && bonusPercentFor(tileId) > 0) parts.push(`훈련 시간 -${bonusPercentFor(tileId).toFixed(1)}%`);
     if (bdef.isTavern) parts.push(`슬롯 ${tavernSlotsForLevel(level)}`);
     return parts.join(" · ");
   }
@@ -2340,41 +2349,37 @@
     const missing = levelUpMissing(tileId);
     const allowsHero = !bdef.noHeroBonus;
 
+    const cmp = (label, level, cls) => `<div class="${cls}"><span class="compare-label">${label}</span><span class="compare-val">${productionLineForLevel(tileId, level) || "생산 효과 없음"}</span></div>`;
     const infoCol = `
       <div class="modal-section">
-        <h2><span class="modal-icon">${buildingIconHTML(tile.type, tile.level)}</span>${tile.type} <small>Lv.${tile.level}/${MAX_LEVEL}</small></h2>
+        <div class="stage">${buildingIconHTML(tile.type, tile.level)}</div>
         <p class="building-desc">${bdef.desc || ""}</p>
-        ${tile.level < MAX_LEVEL ? `
-          <div class="compare-line">
-            <div class="compare-cur"><span class="compare-label">현재</span> ${productionLineForLevel(tileId, tile.level) || "특별한 생산 효과 없음"}</div>
-            <div class="compare-arrow">⬇️</div>
-            <div class="compare-next"><span class="compare-label">Lv.${tile.level + 1}</span> ${productionLineForLevel(tileId, tile.level + 1) || "특별한 생산 효과 없음"}</div>
-          </div>` : `<div class="compare-line"><div class="compare-cur">${productionLineForLevel(tileId, tile.level) || "특별한 생산 효과 없음"}</div></div>`}
+        ${!productionLineForLevel(tileId, tile.level) && !productionLineForLevel(tileId, Math.min(MAX_LEVEL, tile.level + 1)) ? "" : `<div class="compare-line">${cmp("지금", tile.level, "compare-cur")}${tile.level < MAX_LEVEL ? cmp(`Lv.${tile.level + 1}`, tile.level + 1, "compare-next") : ""}</div>`}
         ${upCost
           ? tile.level < MAX_LEVEL
             ? tile.upgrading
               ? renderUpgradeStatusHTML(tileId)
-              : `${renderReqChecklistHTML(tileId)}<button id="do-upgrade" ${missing.length ? "disabled" : ""}>레벨업 (${costText(upCost)})</button>`
+              : `${renderReqChecklistHTML(tileId)}<button id="do-upgrade" ${missing.length ? "disabled" : ""}>레벨업 ${costHTML(upCost)}</button>`
             : `<p><small>최대 레벨입니다</small></p>`
           : ""}
-        ${bdef.selectable ? `<button id="do-demolish" class="btn-danger">🧨 철거</button>` : ""}
+        ${bdef.selectable ? `<button id="do-demolish" class="btn-danger">철거</button>` : ""}
       </div>
     `;
     const eligibleList = ownedList.filter((h) => heroBuildingTraitsFor(h, tile.type).length > 0 && !tile.heroIds.includes(h.id));
     const assignedFull = tile.heroIds.length >= MAX_HEROES_PER_BUILDING;
     const heroCol = allowsHero ? `
       <div class="modal-section">
-        <h3>영웅 배치 (${tile.heroIds.length}/${MAX_HEROES_PER_BUILDING})</h3>
+        <h3>영웅 배치 <small>${tile.heroIds.length}/${MAX_HEROES_PER_BUILDING}명</small></h3>
         ${tile.heroIds.length ? `
           <div class="assigned-hero-list">
             ${tile.heroIds.map((heroId) => {
               const h = HERO_BY_ID[heroId];
               return `<div class="assigned-hero-row">
-                <span>${h.name} (★${h.rarity}${heroEnhance(h.id) > 0 ? ` +${heroEnhance(h.id)}강` : ""}) <span class="hr-note">${heroBuildingBonusLabel(h, tile.type)}</span></span>
+                <span>${heroBadgeHTML(h.id)} ${h.name} <span class="hr-note">${heroBuildingBonusLabel(h, tile.type)}</span></span>
                 <button class="do-unassign" data-hero="${heroId}">해제</button>
               </div>`;
             }).join("")}
-          </div>` : `<p>현재 배치: 없음</p>`}
+          </div>` : `<p><small>아직 배치한 영웅이 없습니다. 아래에서 골라 주세요.</small></p>`}
         <div class="hero-slot-list">
           ${assignedFull
             ? `<p><small>이미 최대 인원(${MAX_HEROES_PER_BUILDING}명)이 배치되었습니다.</small></p>`
@@ -2386,7 +2391,7 @@
                   ${heroBadgeHTML(h.id)}
                   <span>${h.name}</span>
                   <span class="hr-note">${heroBuildingBonusLabel(h, tile.type)}</span>
-                  ${loc ? `<span class="hero-elsewhere-badge">📍 ${loc}에 배치됨</span>` : ""}
+                  ${loc ? `<span class="hero-elsewhere-badge">${loc}에 배치됨</span>` : ""}
                 </div>`;
               }).join("")
               : `<p><small>${ownedList.length ? `${tile.type}에 특화된 영웅이 아직 없습니다.` : "아직 보유한 영웅이 없습니다."} 여관에서 뽑아보세요.</small></p>`}
@@ -2397,7 +2402,7 @@
       : tile.type === "병영" ? `<div class="modal-section"><h3>병사 훈련</h3>${renderTroopTrainingHTML(tileId)}</div>`
       : tile.type === "아카데미" ? `<div class="modal-section">${renderResearchHTML()}</div>`
       : "";
-    body.innerHTML = `<div class="modal-cols modal-cols-3">${infoCol}${heroCol}${extraCol}</div>`;
+    body.innerHTML = `<h2>${tile.type} <small>Lv.${tile.level} / ${MAX_LEVEL}</small></h2><div class="modal-cols modal-cols-3">${infoCol}${heroCol}${extraCol}</div>`;
     SCROLLABLE_SELECTORS_IN_BUILDING_MODAL.forEach((sel, i) => {
       const el = body.querySelector(sel);
       if (el) el.scrollTop = savedScroll[i];
@@ -2465,14 +2470,14 @@
     if (status) {
       status.innerHTML = `
         <div class="tavern-status-head">
-          <span class="tavern-status-title">🍺 여관 Lv.${tile.level}/${MAX_LEVEL}</span>
-          <span class="tavern-status-sub">슬롯 ${tavernSlotsForLevel(tile.level)}명</span>
+          <span class="tavern-status-title">Lv.${tile.level} / ${MAX_LEVEL}</span>
+          <span class="tavern-status-sub">한 번에 ${tavernSlotsForLevel(tile.level)}명 방문</span>
         </div>
         ${tile.level < MAX_LEVEL
           ? tile.upgrading
             ? renderUpgradeStatusHTML("tavern")
-            : `${renderReqChecklistHTML("tavern")}<button id="btn-tavern-upgrade" ${missing.length ? "disabled" : ""}>⬆️ 레벨업 (${costText(upCost)})</button>`
-          : `<div class="tavern-status-sub">🏆 최대 레벨입니다</div>`}
+            : `${renderReqChecklistHTML("tavern")}<button id="btn-tavern-upgrade" ${missing.length ? "disabled" : ""}>레벨업 ${costHTML(upCost)}</button>`
+          : `<div class="tavern-status-sub">최대 레벨입니다</div>`}
       `;
       const upBtn = status.querySelector("#btn-tavern-upgrade");
       if (upBtn && !upBtn.disabled) upBtn.addEventListener("click", () => upgrade("tavern"));
@@ -2503,11 +2508,10 @@
             </div>
           </div>
           <div class="hc-info">
-            <div class="hstats">⚔️${hero.atk} 🛡️${hero.def} ❤️${hero.hp}</div>
-            <div class="htrait">${isKami ? "🐱 모든 것을 압도하는 조커 카드" : traitLine}</div>
-            ${already ? `<div class="owned-tag">보유중 ✓ (중복 영입 시 조각)</div>` : ""}
-            <div class="recruit-cost">🪙 ${recruitCost(hero)}</div>
-            <button class="do-recruit">영입</button>
+            <div class="hstats">${combatStatsHTML(hero)}</div>
+            <div class="htrait">${isKami ? "모든 것을 압도하는 조커 카드" : traitLine}</div>
+            ${already ? `<div class="owned-tag">이미 보유 — 영입하면 조각으로</div>` : ""}
+            <button class="do-recruit">영입 <span class="cost">🪙${recruitCost(hero).toLocaleString()}</span></button>
           </div>
         `;
         cell.querySelector(".do-recruit").addEventListener("click", () => {
@@ -2529,13 +2533,13 @@
     const rows = ODDS_ORDER.map((r) => table.find((row) => row.rarity === r)).filter(Boolean);
     const body = document.getElementById("tavern-odds-body");
     body.innerHTML = `
-      <h2>📊 여관 등장 확률</h2>
-      <p class="odds-note">${boost ? "🍀 영웅 획득 연구 효과가 적용된 현재 확률입니다." : "높은 등급일수록 등장 확률이 낮습니다."}</p>
+      <h2>여관 등장 확률</h2>
+      <p class="odds-note">${boost ? "영웅 획득 연구 효과가 적용된 현재 확률입니다." : "높은 등급일수록 등장 확률이 낮습니다."}</p>
       <div class="odds-table">
         ${rows.map((row) => `
           <div class="odds-row ${row.rarity === "kami" ? "kami" : ""}">
             <span class="odds-label">
-              <span class="star-badge ${row.rarity === "kami" ? "r8" : `r${row.rarity}`}">${row.rarity === "kami" ? "🐱 까미" : `★${row.rarity}`}</span>
+              <span class="star-badge ${row.rarity === "kami" ? "r8" : `r${row.rarity}`}">${row.rarity === "kami" ? "까미" : `★${row.rarity}`}</span>
             </span>
             <span class="odds-percent">${Math.round(row.p * 1000) / 1000}%</span>
           </div>
@@ -2675,35 +2679,35 @@
     const revealed = kind === "castle" || kind === "raid" ? true : monsterInfoRevealed(enemy.level);
     const duration = battleDurationFor(enemy.level, !!enemy.elite);
     body.innerHTML = `
+      <h2>${enemy.name} <small>Lv.${revealed ? enemy.level : "?"}${kind === "raid" ? " · 레이드 보스" : enemy.elite ? " · 엘리트" : ""}</small></h2>
       <div class="modal-cols">
         <div class="col narrow">
-          <h2><span class="modal-icon">${enemyIconHTML(kind, enemy)}</span>${enemy.name} ${kind === "raid" ? "👑 레이드 보스" : enemy.elite ? "👑 엘리트" : ""}</h2>
-          <p>레벨 ${revealed ? enemy.level : "?"}</p>
-          <p>${revealed ? `⚔️ 공격력 ${enemy.atk} · 🛡️ 방어력 ${enemy.def} · ❤️ 체력 ${enemy.hp}` : `감시탑 Lv.${requiredWatchLevelFor(enemy.level)}+ 필요 (야생 몬스터만 해당)`}</p>
+          <div class="stage foe">${enemyIconHTML(kind, enemy)}</div>
+          <p><span id="verdict-badge" class="verdict-badge">-</span></p>
+          ${revealed ? combatStatsHTML(enemy, true) : `<p>감시탑 Lv.${requiredWatchLevelFor(enemy.level)} 이상이면 능력치가 보입니다.</p>`}
           ${kind === "castle" ? `<p>승리 시 이 성이 그동안 모은 자원을 전부 획득합니다: ${costText(enemy.bank && Object.fromEntries(Object.entries(enemy.bank).filter(([, v]) => v >= 1).map(([k, v]) => [k, Math.round(v)])))}</p>` : ""}
           ${kind === "monster"
             ? revealed
-              ? `<p>승리 시 보상: 🌾🪵🪨🪙 중 1종 <b>${monsterRewardAmount(enemy.level, enemy.elite).toLocaleString()}개</b>(무작위)</p>`
+              ? `<p>승리 보상: 식량·목재·석재·금화 중 하나 <b>${monsterRewardAmount(enemy.level, enemy.elite).toLocaleString()}개</b></p>`
               : `<p>승리 시 보상: 감시탑으로 정보를 공개해야 예상 보상을 볼 수 있습니다</p>`
             : ""}
           ${kind === "raid" ? (() => {
             const boss = RAID_BOSSES.find((b) => b.id === targetId);
             const r = boss.reward;
             return `<p>승리 시 보상: 자원 무작위 1종 <b>${r.resourceAmount.toLocaleString()}개</b> + 🪙${r.goldBonus.toLocaleString()} · 만능 조각 ${r.shards}개 · ★${r.ticketRarity}+ 확정 소환권 ${r.ticketCount}장</p>
-            <p><small>⚠️ 처치 후 24시간 동안은 이 보스를 다시 공격할 수 없습니다.</small></p>`;
+            <p><small>처치 후 24시간 동안은 이 보스를 다시 공격할 수 없습니다.</small></p>`;
           })() : ""}
-          <p><span id="verdict-badge" class="verdict-badge">-</span></p>
         </div>
         <div class="col">
           <h3>부대 선택</h3>
           <div class="squad-picker" id="squad-picker">
             ${state.armies.map((a, i) => `<button class="sq-btn ${i === engageSquadIdx ? "active" : ""} ${a.mission ? "disabled" : ""}" data-idx="${i}">부대 ${i + 1}${a.mission ? " (출정중)" : ""}</button>`).join("")}
           </div>
-          <h3>파병할 병사 (최소 ${MIN_DEPLOY}, 슬라이더로 보유량까지 자유롭게)</h3>
+          <h3>파병할 병사 <small>최소 ${MIN_DEPLOY}명</small></h3>
           <div id="engage-comp"></div>
-          <div style="display:flex; gap:8px; margin-top:10px;">
-            <button id="do-engage-confirm">🪖 출격</button>
+          <div class="engage-actions">
             <button id="do-engage-cancel" data-close>취소</button>
+            <button id="do-engage-confirm">출격</button>
           </div>
         </div>
       </div>
@@ -2737,14 +2741,13 @@
     const lastComp = state.armies[engageSquadIdx].lastComp || {};
     const hasSavedComp = Object.values(lastComp).some((v) => v > 0);
     wrap.innerHTML = `
-      ${hasSavedComp ? `<div class="saved-comp-banner">💾 부대 ${engageSquadIdx + 1}의 저장된 편성이 자동으로 적용되었습니다 (군대 편성 화면에서 미리 설정 가능)</div>` : ""}
+      ${hasSavedComp ? `<div class="saved-comp-banner">부대 ${engageSquadIdx + 1}에 저장해 둔 편성을 불러왔습니다.</div>` : ""}
       ${TROOP_TYPES.map((t) => {
         const avail = state.troopsByType[t.key] || 0;
         const startVal = Math.min(avail, lastComp[t.key] || 0);
         return `
         <div class="engage-comp-row">
-          <span class="ec-name">${t.name}</span>
-          <span class="ec-avail">보유 ${avail}</span>
+          <span class="ec-name">${t.name}<span class="ec-avail">보유 ${avail.toLocaleString()}</span></span>
           <input type="range" class="ec-input" data-key="${t.key}" min="0" max="${avail}" value="${startVal}" ${avail === 0 ? "disabled" : ""} />
           <span class="ec-value" data-key-val="${t.key}">${startVal}</span>
         </div>`;
@@ -2758,7 +2761,7 @@
       const heroIds = state.armies[engageSquadIdx].heroIds;
       const v = computeVerdict(heroIds, comp, enemy, duration);
       const badge = document.getElementById("verdict-badge");
-      badge.textContent = `판정: ${v.label}`;
+      badge.textContent = `예상: ${v.label}`;
       badge.className = "verdict-badge " + v.cls;
     };
     wrap.querySelectorAll(".ec-input").forEach((inp) => inp.addEventListener("input", updateVerdict));
@@ -2773,7 +2776,7 @@
       // 레이드는 진군 없이 곧장 전투로 들어가므로 phase는 사실상 항상 "battle"이다 —
       // 업데이트 전에 이미 진군 중이던 저장 데이터만 예외적으로 "진군 중"으로 보일 수 있다.
       const phaseLabel = mission.phase === "march" ? "진군 중" : "전투 중";
-      return `<button class="raid-status inprogress" data-reopen-battle="${attackingIdx}">⚔️ 부대${attackingIdx + 1} ${phaseLabel}… ${mission.timeLeft}s</button>`;
+      return `<button class="raid-status inprogress" data-reopen-battle="${attackingIdx}">부대 ${attackingIdx + 1} ${phaseLabel} ${formatTimer(mission.timeLeft)}</button>`;
     }
     if (!raidBossUnlocked(boss)) {
       const prevName = RAID_BOSSES.find((b) => b.id === boss.requires)?.name || "";
@@ -2783,14 +2786,14 @@
       const remain = RAID_COOLDOWN_MS - (Date.now() - state.raids[boss.id].lastDefeatedAt);
       return `<span class="raid-status defeated">✅ 처치 완료 · ⏳ ${formatCountdownShort(remain)} 후 재도전</span>`;
     }
-    return `<button class="do-raid-attack" data-id="${boss.id}">⚔️ 도전</button>`;
+    return `<button class="do-raid-attack" data-id="${boss.id}">도전</button>`;
   }
   function renderRaidModal() {
     const body = document.getElementById("raid-modal-body");
     body.innerHTML = `
-      <h2>👑 보스 레이드</h2>
-      <p class="raid-intro">필드·월드맵보다 압도적으로 강한 9단계 보스 체인입니다. 앞 보스를 한 번 처치해야 다음 보스가 해금되고, 각 보스는 처치 후 24시간이 지나면 다시 도전할 수 있습니다.</p>
-      <p class="raid-inventory">🧩 만능 조각 보유: <b>${state.raidShards}</b>개 · 🎫 ★5+ 확정권 <b>${state.raidTickets.t5}</b>장 · 🎫 ★6+ 확정권 <b>${state.raidTickets.t6}</b>장</p>
+      <h2>💀 보스 레이드</h2>
+      <p class="raid-intro">앞 보스를 처치하면 다음 보스가 열립니다. 처치한 보스는 24시간 뒤 다시 도전할 수 있습니다.</p>
+      <p class="raid-inventory"><span>🧩 만능 조각<b>${state.raidShards}</b></span><span>🎫 ★5 이상 확정권<b>${state.raidTickets.t5}</b></span><span>🎫 ★6 이상 확정권<b>${state.raidTickets.t6}</b></span></p>
       <div class="raid-list">
         ${RAID_BOSSES.map((boss) => {
           const s = raidBossStats(boss);
@@ -2800,10 +2803,10 @@
           <div class="raid-row ${raidOnCooldown(boss.id) ? "cleared" : ""} ${locked ? "locked" : ""}">
             <div class="icon">${monsterIconHTML(boss.key)}</div>
             <div class="raid-info">
-              <div class="raid-name">${boss.name} 👑 <span class="raid-level">Lv.${boss.level}</span></div>
-              <div class="raid-stats">⚔️${s.atk.toLocaleString()} 🛡️${s.def.toLocaleString()} ❤️${s.hp.toLocaleString()}</div>
-              <div class="raid-recommend">🎯 권장 전투력 <b>${raidBossRecommendedPower(boss).toLocaleString()}</b></div>
-              <div class="raid-reward">보상: 자원 1종 ${r.resourceAmount.toLocaleString()} + 🪙${r.goldBonus.toLocaleString()} · 조각 ${r.shards} · ★${r.ticketRarity}+ 소환권 ${r.ticketCount}장</div>
+              <div class="raid-name">${boss.name} <span class="raid-level">Lv.${boss.level}</span></div>
+              <div class="raid-stats">${combatStatsHTML(s)}</div>
+              <div class="raid-recommend">권장 전투력 <b>${raidBossRecommendedPower(boss).toLocaleString()}</b></div>
+              <div class="raid-reward"><span>보상 자원 1종 <b>${r.resourceAmount.toLocaleString()}</b></span> <span>🪙<b>${r.goldBonus.toLocaleString()}</b></span> <span>🧩<b>${r.shards}</b></span> <span>🎫★${r.ticketRarity} 이상 <b>${r.ticketCount}장</b></span></div>
             </div>
             <div class="raid-action">${raidActionHTML(boss)}</div>
           </div>`;
@@ -2880,12 +2883,12 @@
         </div>
         <div class="rb-vs">
           <div class="rb-clash">⚔️</div>
-          <div class="rb-timer">${mission.timeLeft}s</div>
+          <div class="rb-timer">${formatTimer(mission.timeLeft)}</div>
           <div class="rb-progress"><div class="rb-progress-fill" style="width:${Math.round(progress * 100)}%"></div></div>
         </div>
         <div class="rb-side enemy">
           <div class="rb-boss-icon">${monsterIconHTML(boss.key)}</div>
-          <div class="rb-label">${boss.name} 👑</div>
+          <div class="rb-label">${boss.name}</div>
         </div>
       </div>
       <div class="rb-caption">전투 중…</div>
@@ -2902,15 +2905,15 @@
     const attackingIdx = state.armies.findIndex((a) => a.mission && a.mission.kind === "castle" && a.mission.targetId === c.id);
     if (attackingIdx >= 0) {
       const mission = state.armies[attackingIdx].mission;
-      return `<span class="raid-status inprogress">부대${attackingIdx + 1} ${mission.phase === "march" ? "진군 중" : "전투 중"}… ${mission.timeLeft}s</span>`;
+      return `<span class="raid-status inprogress">부대 ${attackingIdx + 1} ${mission.phase === "march" ? "진군 중" : "전투 중"} ${formatTimer(mission.timeLeft)}</span>`;
     }
-    return `<button class="do-castle-attack" data-id="${c.id}">⚔️ 공격</button>`;
+    return `<button class="do-castle-attack" data-id="${c.id}">공격</button>`;
   }
   function renderWorldCastlesModal() {
     const body = document.getElementById("worldcastles-modal-body");
     body.innerHTML = `
       <h2>🏯 침략</h2>
-      <p class="raid-intro">Lv.1~20 NPC 성 20개입니다. 승리하면 그 성이 그동안 모아둔 자원을 전액 약탈합니다 — 점령 개념은 없어 자원이 0으로 초기화된 뒤 다시 쌓이고, 언제든 재도전할 수 있습니다.</p>
+      <p class="raid-intro">승리하면 그 성이 모아둔 자원을 모두 가져옵니다. 자원은 다시 쌓이고, 언제든 또 공격할 수 있습니다.</p>
       <div class="raid-list">
         ${state.worldCastles.map((c) => {
           const bank = Object.fromEntries(Object.entries(c.bank).filter(([, v]) => Math.round(v) >= 1).map(([k, v]) => [k, Math.round(v)]));
@@ -2920,9 +2923,9 @@
             <div class="icon">${worldCastleIconHTML(c.level)}</div>
             <div class="raid-info">
               <div class="raid-name">${c.name} <span class="raid-level">Lv.${c.level}</span></div>
-              <div class="raid-stats">⚔️${c.atk.toLocaleString()} 🛡️${c.def.toLocaleString()} ❤️${c.hp.toLocaleString()}</div>
-              <div class="raid-recommend">🎯 권장 전투력 <b>${(c.atk + c.def + c.hp).toLocaleString()}</b></div>
-              <div class="raid-reward">💰 약탈 가능: ${hasBank ? costText(bank) : "아직 모은 자원 없음"}</div>
+              <div class="raid-stats">${combatStatsHTML(c)}</div>
+              <div class="raid-recommend">권장 전투력 <b>${(c.atk + c.def + c.hp).toLocaleString()}</b></div>
+              <div class="raid-reward">약탈 가능 ${hasBank ? costHTML(bank) : "아직 모은 자원 없음"}</div>
             </div>
             <div class="raid-action">${worldCastleActionHTML(c)}</div>
           </div>`;
@@ -2996,18 +2999,18 @@
         <span class="inv-item-icon">🛡️</span>
         <span class="inv-item-name">보호막 (${SHIELD_TIER_LABEL[key]})</span>
         <span class="inv-item-count">${items[key] || 0}개</span>
-        <button class="btn-buy-item" data-item="${key}">구매 🪙${(costs[key] || 0).toLocaleString()}</button>
+        <button class="btn-buy-item" data-item="${key}">구매 <span class="cost">🪙${(costs[key] || 0).toLocaleString()}</span></button>
         <button class="btn-use-shield" data-tier="${key.replace("shield", "")}" ${items[key] > 0 ? "" : "disabled"}>사용</button>
       </div>
     `).join("");
     return `
-      <div class="inv-section-title">⚔️ 정복 아이템</div>
+      <div class="inv-section-title">정복 아이템</div>
       ${shieldRows}
       <div class="inv-item">
         <span class="inv-item-icon">🌀</span>
         <span class="inv-item-name">성 이동</span>
         <span class="inv-item-count">${items.teleport || 0}개</span>
-        <button class="btn-buy-item" data-item="teleport">구매 🪙${(costs.teleport || 0).toLocaleString()}</button>
+        <button class="btn-buy-item" data-item="teleport">구매 <span class="cost">🪙${(costs.teleport || 0).toLocaleString()}</span></button>
         <button class="btn-use-teleport" ${items.teleport > 0 ? "" : "disabled"}>사용</button>
       </div>
       <p class="inv-hint">보호막은 중첩됩니다(예: 27분 남은 상태에서 1시간짜리 사용 시 1시간 27분). 누군가 공격하러 오는 중에는 보호막을 사용할 수 없습니다. 성 이동은 보호막이 활성화되어 있거나 부대가 출정·귀환 중일 때는 사용할 수 없습니다.</p>
@@ -3019,7 +3022,7 @@
     if (!body) return;
     const t5 = state.raidTickets.t5, t6 = state.raidTickets.t6;
     body.innerHTML = `
-      <h2>🎒 인벤토리</h2>
+      <h2>🎒 가방</h2>
       <div class="inv-item">
         <span class="inv-item-icon">🧩</span>
         <span class="inv-item-name">만능 조각</span>
@@ -3075,16 +3078,16 @@
       const army = state.armies[activeSquad];
       if (!army.lastComp) army.lastComp = {};
       let selectedSlot = army.heroIds.findIndex((h) => !h);
-      const totalTroops = Object.entries(state.troopsByType).map(([k, v]) => `${TROOP_TYPES_BY_KEY[k].name} ${v}`).join(" · ");
+      const totalTroops = Object.entries(state.troopsByType).map(([k, v]) => `<span>${TROOP_TYPES_BY_KEY[k].name}<b>${v.toLocaleString()}</b></span>`).join("");
       const power = armyPowerScore(army.heroIds, army.lastComp);
       const capacity = armyCarryCapacity(army.heroIds, army.lastComp);
       body.innerHTML = `
-        <h2>⚔️ 군대 편성 (부대 ${SQUAD_COUNT}개, 각 영웅 최대 3명) <button id="do-auto-compose" class="btn-small">🤖 자동 편성</button></h2>
-        <p>보유 병사: ${totalTroops}</p>
+        <h2>🪖 군대 편성 <button id="do-auto-compose" class="btn-small">자동 편성</button></h2>
+        <div class="troops-owned-list">${totalTroops}</div>
         <div class="squad-tabs">
-          ${state.armies.map((a, i) => `<button class="squad-tab ${i === activeSquad ? "active" : ""} ${a.mission ? "busy" : ""}" data-idx="${i}">부대 ${i + 1}${a.mission ? " 🪖" : ""} <span class="squad-power">⚔️${armyPowerScore(a.heroIds, a.lastComp || {}).toLocaleString()}</span></button>`).join("")}
+          ${state.armies.map((a, i) => `<button class="squad-tab ${i === activeSquad ? "active" : ""} ${a.mission ? "busy" : ""}" data-idx="${i}">부대 ${i + 1}${a.mission ? " · 출정 중" : ""} <span class="squad-power">전투력 ${armyPowerScore(a.heroIds, a.lastComp || {}).toLocaleString()}</span></button>`).join("")}
         </div>
-        <div class="army-power-bar">🏆 이 부대의 전투력 <span class="power-num">${power.toLocaleString()}</span> · 🚚 수송력 <span class="capacity-num">${capacity.toLocaleString()}</span>${army.mission ? `<span class="hr-note">현재 출정 중 — 배치를 바꿔도 진행 중인 원정에는 영향이 없습니다</span>` : ""}</div>
+        <div class="army-power-bar"><span>전투력<span class="power-num">${power.toLocaleString()}</span></span><span>수송력<span class="capacity-num">${capacity.toLocaleString()}</span></span>${army.mission ? `<span class="hr-note">출정 중입니다. 배치를 바꿔도 진행 중인 원정에는 영향이 없습니다.</span>` : ""}</div>
         <div class="modal-cols">
           <div class="col narrow">
             <h3>영웅 배치</h3>
@@ -3107,13 +3110,13 @@
                 const loc = heroPlacementLocation(h.id);
                 const combatTraits = heroCombatTraits(h);
                 const traitSummary = combatTraits.length
-                  ? combatTraits.map((t) => `⚔️${t.statKey} +${heroTraitPercent(h, t).toFixed(1)}%`).join(" · ")
-                  : "🏛️ 건물 특화";
+                  ? combatTraits.map((t) => `${STAT_LABEL[t.statKey] || t.statKey} +${heroTraitPercent(h, t).toFixed(1)}%`).join(" · ")
+                  : "건물 특화";
                 return `<div class="hero-row" data-hero="${h.id}">
                   ${heroBadgeHTML(h.id)}
                   <span>${h.name}</span>
                   <span class="hr-note">${traitSummary}</span>
-                  ${loc ? `<span class="hero-elsewhere-badge">📍 ${loc}에 배치됨</span>` : ""}
+                  ${loc ? `<span class="hero-elsewhere-badge">${loc}에 배치됨</span>` : ""}
                 </div>`;
               }).join("")}
             </div>
@@ -3201,7 +3204,7 @@
           body.querySelector(".power-num").textContent = p.toLocaleString();
           body.querySelector(".capacity-num").textContent = armyCarryCapacity(army.heroIds, army.lastComp).toLocaleString();
           const tabPower = body.querySelector(`.squad-tab[data-idx="${activeSquad}"] .squad-power`);
-          if (tabPower) tabPower.textContent = `⚔️${p.toLocaleString()}`;
+          if (tabPower) tabPower.textContent = `전투력 ${p.toLocaleString()}`;
         };
         input.addEventListener("input", () => {
           const val = Number(input.value);
@@ -3239,7 +3242,7 @@
       const cell = document.createElement("div");
       cell.className = `codex-cell hc-r${hero.rarity}` + (owned ? "" : " locked");
       cell.innerHTML = `
-        <div class="cc-portrait">${owned ? heroPortraitHTML(hero) : "❔"}</div>
+        <div class="cc-portrait">${owned ? heroPortraitHTML(hero) : `<i class="ic ic-help"></i>`}</div>
         <div class="cc-name">${owned ? hero.name : "???"}</div>
         <span class="star-badge r${hero.rarity}">★${hero.rarity}</span>
       `;
@@ -3247,7 +3250,7 @@
       grid.appendChild(cell);
     });
     const ownedCount = Object.keys(state.owned).length;
-    document.getElementById("codex-progress").textContent = `(${ownedCount} / ${HEROES.length} 수집)`;
+    document.getElementById("codex-progress").textContent = `${ownedCount} / ${HEROES.length}명 수집`;
   }
   // 영웅 상세 패널 HTML(도감/보유 영웅 모달 공용)
   // 레이드에서 받은 "만능 조각"(어떤 영웅에게든 쓸 수 있음) n개를 이 영웅의 조각으로 전환한다
@@ -3268,24 +3271,28 @@
     const needed = owned.enhance < MAX_ENHANCE ? 3 * (owned.enhance + 1) : null;
     const traitDesc = hero.traits.map((t) => `<p>${traitLineHTML(hero, t)}</p>`).join("");
     return `
-      <h3><span class="modal-icon">${heroPortraitHTML(hero)}</span>${hero.name} ${heroBadgeHTML(hero.id)}</h3>
-      <p>${hero.domain} · ${hero.culture}</p>
-      <p><em>${hero.flavor}</em></p>
+      <div class="hero-detail hc-r${hero.rarity}">
+      <div class="hc-portrait">${heroPortraitHTML(hero)}</div>
+      <div>
+      <h3>${hero.name} ${heroBadgeHTML(hero.id)}</h3>
+      <p>${hero.domain} · ${hero.culture}<br><em>${hero.flavor}</em></p>
+      ${combatStatsHTML(hero, true)}
       ${traitDesc}
-      <p>공격 ${hero.atk} · 방어 ${hero.def} · 체력 ${hero.hp}</p>
-      <p>누적 영입 ${owned.count}회 · 조각: ${owned.shards}${needed !== null ? ` / 강화 필요 ${needed}` : " (최고 강화 +" + MAX_ENHANCE + "강)"}</p>
-      ${needed !== null ? `<button class="do-enhance" data-hero="${heroId}">강화하기 (+1강)</button>` : ""}
+      <p>영입 ${owned.count}회 · 조각 <b>${owned.shards}</b>${needed !== null ? ` · 강화 필요 ${needed}` : ` (최고 강화 +${MAX_ENHANCE}강)`}</p>
+      ${needed !== null ? `<button class="do-enhance" data-hero="${heroId}">강화 (+1강)</button>` : ""}
       ${needed !== null && state.raidShards > 0 ? `
         <div class="shard-apply-row">
           <input type="number" class="raid-shard-input" min="1" max="${state.raidShards}" value="${Math.min(state.raidShards, Math.max(1, needed - owned.shards))}" />
-          <button class="do-apply-shards" data-hero="${heroId}">🧩 만능 조각 적용 (보유 ${state.raidShards})</button>
+          <button class="do-apply-shards" data-hero="${heroId}">만능 조각 적용 <span class="cost">🧩${state.raidShards}</span></button>
         </div>
       ` : ""}
+      </div></div>
     `;
   }
   function renderCodexDetail(heroId) {
     const panel = document.getElementById("codex-detail");
     panel.innerHTML = heroDetailHTML(heroId);
+    panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); // 좁은 화면에서는 상세가 목록 아래에 있다
     const btn = panel.querySelector(".do-enhance");
     if (btn) btn.addEventListener("click", () => { enhance(heroId); renderCodexDetail(heroId); renderCodexGrid(); });
     const shardBtn = panel.querySelector(".do-apply-shards");
@@ -3327,6 +3334,7 @@
   function renderOwnedHeroDetail(heroId) {
     const panel = document.getElementById("heroes-detail");
     panel.innerHTML = heroDetailHTML(heroId);
+    panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); // 좁은 화면에서는 상세가 목록 아래에 있다
     const btn = panel.querySelector(".do-enhance");
     if (btn) btn.addEventListener("click", () => { enhance(heroId); renderOwnedHeroDetail(heroId); });
     const shardBtn = panel.querySelector(".do-apply-shards");
@@ -3340,13 +3348,15 @@
     renderOwnedHeroesGrid();
     document.getElementById("heroes-detail").innerHTML = "<p>영웅을 선택해 세부 정보를 확인하세요.</p>";
     openModal("modal-heroes");
+    const first = document.querySelector("#heroes-grid .codex-cell"); // 등급이 가장 높은 영웅을 먼저 보여준다
+    if (first && matchMedia("(min-width: 1061px)").matches) first.click();
   });
 
   // ---------- 설명서 모달 ----------
   document.getElementById("btn-help").addEventListener("click", () => {
     const body = document.getElementById("help-modal-body");
     body.innerHTML = `
-      <h2>📖 설명서</h2>
+      <h2>📖 도움말</h2>
       <div class="help-list">
         ${Object.entries(BUILDING_TYPES).map(([name, def]) => `
           <div class="help-row">
@@ -3434,8 +3444,8 @@
         <div class="lb-row ${currentPlayer && row.nickname === currentPlayer.nickname ? "lb-me" : ""}">
           <span class="lb-rank">${row.rank}</span>
           <span class="lb-nickname">${row.nickname}</span>
-          <span class="lb-castle">🏰 Lv.${row.castleLevel}</span>
-          <span class="lb-power">⚔️ ${Math.round(row.powerScore).toLocaleString()}</span>
+          <span class="lb-castle">성 Lv.${row.castleLevel}</span>
+          <span class="lb-power">전투력 <b>${Math.round(row.powerScore).toLocaleString()}</b></span>
         </div>
       `).join("");
       if (data.mine) meEl.textContent = `내 순위: ${data.mine.rank}위 (전투력 ${Math.round(data.mine.powerScore).toLocaleString()})`;
@@ -3881,7 +3891,7 @@
     const protectedLeft = conquestInfo.tile.protectedUntil - Date.now();
     const cx = conquestCamera ? conquestCamera.x + Math.floor(CONQUEST_VIEW_W / 2) : conquestInfo.tile.x;
     const cy = conquestCamera ? conquestCamera.y + Math.floor(CONQUEST_VIEW_H / 2) : conquestInfo.tile.y;
-    statusEl.innerHTML = `<p class="conquest-msg">내 성 (${conquestInfo.tile.x}, ${conquestInfo.tile.y})${protectedLeft > 0 ? ` · 🛡️ 보호 중 (${formatCountdownShort(protectedLeft)} 남음)` : ""} · 📍 지금 보는 곳 (${cx}, ${cy}) — 드래그해서 지도를 둘러보세요</p>`;
+    statusEl.innerHTML = `<p class="conquest-msg">내 성 (${conquestInfo.tile.x}, ${conquestInfo.tile.y})${protectedLeft > 0 ? ` · 🛡️ 보호 중 (${formatCountdownShort(protectedLeft)} 남음)` : ""} · 📍 지금 보는 곳 (${cx}, ${cy})</p>`;
     renderConquestGrid();
     renderMinimap();
   }
@@ -3981,7 +3991,7 @@
     const label = kind === "attack" ? "⚔️ 공격 부대 편성" : "🛡️ 지원군 편성";
     return `
       <div class="ctf-dispatch">
-        <div class="ctf-line">${label} <button type="button" class="ctf-automax btn-small" title="보유 병력을 전부 채웁니다">🤖 최대</button></div>
+        <div class="ctf-line">${label} <button type="button" class="ctf-automax btn-small" title="보유 병력을 전부 채웁니다">최대</button></div>
         <select class="ctf-squad-select">${freeSquadOptionsHTML()}</select>
         ${troopCompInputsHTML()}
         ${kind === "attack" ? `<div class="ctf-line">🚚 예상 수송력(약탈 자원 상한): <span class="ctf-capacity-num">0</span></div>` : ""}

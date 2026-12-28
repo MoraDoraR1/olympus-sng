@@ -18,4 +18,9 @@ def sheets(dst):
                 for c, n in enumerate(SEQ[a]): rgb, body = d[a][q+str(n)]; sh = np.asarray(Image.open(acts[a][q+str(n)].with_suffix(".sh.png")).convert("RGBA"))[..., 3]/255; im.paste(finish(rgb, body, pal, sh), (c*w, (i*2+j)*h))
         im.save(dst/f"{k}.png", optimize=True)
     return rows
-if __name__ == "__main__": print(json.dumps(sheets(Path(sys.argv[1])/"folk")))
+def units(src, dst):  # 전투 창에 서는 병사: 열 4 = 걸음, 행 2 = 앞/뒤
+    for k in sorted({p.stem[:-3] for p in src.glob("*.png")}):
+        im = Image.new("RGBA", (48*4, 52*2)); [im.paste(Image.open(src/f"{k}_{d}{f}.png"), (c*48, r*52)) for r, d in enumerate("fb") for c, f in enumerate((0, 1, 0, 2))]; im.save(dst/f"{k}.png", optimize=True)
+if __name__ == "__main__":
+    print(json.dumps(sheets(Path(sys.argv[1])/"folk")))
+    if len(sys.argv) > 2: units(Path(sys.argv[2]), Path(sys.argv[1])/"units")

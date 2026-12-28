@@ -59,6 +59,7 @@ async function main() {
   const pass = progress1.startsWith("1 /") && prevDisabled && modalHiddenAfterComplete &&
     progressAfterTwoNext === "3 / 9" && progressAfterPrev === "2 / 9";
   console.log(pass ? "\n✅ PASS: 타이틀 튜토리얼 캐러셀 정상 동작" : "\n❌ FAIL");
+  await browser.close();
   if (!pass) process.exit(1);
 }
 

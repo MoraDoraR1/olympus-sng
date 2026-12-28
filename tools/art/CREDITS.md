@@ -23,6 +23,13 @@
 
 건물·나무·사람의 모양은 모두 스크립트로 직접 모델링했다.
 
+## 화면 아이콘과 글꼴
+
+- 자원·아이템·메뉴 아이콘: `items.py`에서 직접 모델링. 질감은 위 표와 Poly Haven(CC0) rough_linen, marble_01.
+- 영웅 메뉴 아이콘: 게임의 제우스 일러스트에서 얼굴을 잘라 메달로 만든 것(`picked/hero_face.png`).
+- 닫기·확대·잠금 등 기호: Phosphor Icons (MIT, https://github.com/phosphor-icons/core).
+- 글꼴: Pretendard (SIL OFL 1.1, © 2021 Kil Hyung-jin). 라이선스 전문은 `assets/fonts/pretendard/LICENSE.txt`.
+
 ## 그 밖
 
 뱀 몸·날개·머리카락·털·옷·무기와 히드라·카오스는 `monsters.py`에서 직접 모델링했다.
