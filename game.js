@@ -413,15 +413,12 @@
     "폭풍우를 견딘 항구 성채", "티탄의 흔적이 남은 폐허 도시", "불사조 문양의 왕성", "올림포스를 가장 가까이서 섬기는 대도시",
   ];
   const WORLD_CASTLE_ICONS = ["🏘️", "🏯", "🏛️", "🏰"];
-  function worldCastleSpriteSrc(level, team) {
-    const tier = Math.min(4, Math.floor((level - 1) / 6) + 1);
-    return `assets/worldmap/${team || "dark"}_${tier}.png`;
-  }
-  function worldCastleIconHTML(level, team) {
-    return `<img class="spr spr-wc" src="${worldCastleSpriteSrc(level, team)}" alt="성채" />`;
+  // 침략 대상 20곳은 레벨마다 전경 그림이 따로 있다(tools/art/scenes.py)
+  function worldCastleIconHTML(level, name) {
+    return `<img class="city-view" src="assets/worldmap/city_${String(level).padStart(2, "0")}.webp" alt="${name || "성채"} 전경" width="256" height="144" loading="lazy" />`;
   }
   function enemyIconHTML(kind, enemy) {
-    return kind === "castle" ? worldCastleIconHTML(enemy.level) : monsterIconHTML(enemy.key);
+    return kind === "castle" ? worldCastleIconHTML(enemy.level, enemy.name) : monsterIconHTML(enemy.key);
   }
   // 몬스터와 동일한 이유로 성 스탯도 구간형 가속 곡선으로 재설계 — 1~7구간은
   // 기존 배율 그대로 두고(초반 원정 체감 유지), 8구간부터 더 가팔라진다.
@@ -2658,7 +2655,7 @@
       const attackingIdx = squadAttackingSlot(slot.id);
       const mission = attackingIdx >= 0 ? state.armies[attackingIdx].mission : null;
       setClass(view.el, "monster-card" + (m.elite ? " elite" : "") + (mission ? (mission.phase === "battle" ? " in-battle" : " targeted") : ""));
-      setHTML(view.icon, monsterIconHTML(m.key) + (mission && mission.phase === "battle" ? `<div class="battle-clash">⚔️</div>` : ""));
+      setHTML(view.icon, monsterIconHTML(m.key) + (mission && mission.phase === "battle" ? `<div class="battle-clash slash"></div>` : ""));
       const revealed = monsterInfoRevealed(m.level);
       const head = `<div class="mline"><span class="mlevel">${revealed || mission ? `Lv.${m.level}` : "Lv.?"}</span><span class="mname">${m.name}</span></div>`;
       setHTML(view.tag, mission
@@ -2688,7 +2685,7 @@
       <h2>${enemy.name} <small>Lv.${revealed ? enemy.level : "?"}${kind === "raid" ? " · 레이드 보스" : enemy.elite ? " · 엘리트" : ""}</small></h2>
       <div class="modal-cols">
         <div class="col narrow">
-          <div class="stage foe">${enemyIconHTML(kind, enemy)}</div>
+          <div class="stage foe${kind === "castle" ? " city" : ""}">${enemyIconHTML(kind, enemy)}</div>
           <p><span id="verdict-badge" class="verdict-badge">-</span></p>
           ${revealed ? combatStatsHTML(enemy, true) : `<p>감시탑 Lv.${requiredWatchLevelFor(enemy.level)} 이상이면 능력치가 보입니다.</p>`}
           ${kind === "castle" ? `<p>승리 시 이 성이 그동안 모은 자원을 전부 획득합니다: ${costText(enemy.bank && Object.fromEntries(Object.entries(enemy.bank).filter(([, v]) => v >= 1).map(([k, v]) => [k, Math.round(v)])))}</p>` : ""}
@@ -2888,7 +2885,7 @@
           <div class="rb-label">부대 ${raidBattleSquadIdx + 1}</div>
         </div>
         <div class="rb-vs">
-          <div class="rb-clash">⚔️</div>
+          <div class="rb-clash slash"></div>
           <div class="rb-timer">${formatTimer(mission.timeLeft)}</div>
           <div class="rb-progress"><div class="rb-progress-fill" style="width:${Math.round(progress * 100)}%"></div></div>
         </div>
@@ -2925,8 +2922,8 @@
           const bank = Object.fromEntries(Object.entries(c.bank).filter(([, v]) => Math.round(v) >= 1).map(([k, v]) => [k, Math.round(v)]));
           const hasBank = Object.keys(bank).length > 0;
           return `
-          <div class="raid-row">
-            <div class="icon">${worldCastleIconHTML(c.level)}</div>
+          <div class="raid-row city-row">
+            <div class="icon">${worldCastleIconHTML(c.level, c.name)}</div>
             <div class="raid-info">
               <div class="raid-name">${c.name} <span class="raid-level">Lv.${c.level}</span></div>
               <div class="raid-stats">${combatStatsHTML(c)}</div>
@@ -3512,18 +3509,13 @@
 
   // ---------- 월드맵: 레벨1~20 성을 경로 형태로 배치 ----------
   // ---------- 정복(PvP 월드맵): 거대 타일 그리드 + 서버 동기화 ----------
-  // 아래 세 상수는 style.css의 .worldmap-field/.conquest-cell 기본값과 맞춰져 있다.
-  const CONQUEST_TILE_PX = 72;
-  const CONQUEST_VIEW_W = 15;
-  const CONQUEST_VIEW_H = 9;
+  // 지형·성·부대 그림과 화면 이동은 worldmap.js(WorldMap)가 맡고, 여기서는 서버 자료를 받아 넘긴다.
   const CONQUEST_FETCH_INTERVAL_MS = 4000;
-  // 배경을 카메라 좌표에 맞춰 흐르게 하는 비율(패럴랙스) — style.css .worldmap-field의
-  // background-size(480x300 = 칸 크기 72px x 6.67/4.17배)와 맞춰, 카메라가 1칸 움직일 때
-  // 배경도 딱 그만큼(칸 크기 절반 속도로) 흐르는 것처럼 보이게 조정한 값이다.
-  const CONQUEST_BG_PARALLAX = CONQUEST_TILE_PX * 0.5;
   const CONQUEST_ALL_TILES_INTERVAL_MS = 15000; // 미니맵은 전체 지도를 훑으므로 뷰포트 타일보다 뜸하게 갱신
   let conquestInfo = null; // GET /api/conquest/me 캐시: { tile, unlocked, mapWidth, mapHeight }
-  let conquestCamera = null; // 뷰포트 좌상단 타일 좌표
+  let conquestCentered = false; // 처음 한 번 내 성을 화면 가운데에 둔다
+  let conquestLevels = new Map(); // 닉네임 -> 성 레벨(랭킹에서 가져온다). 지도에 그리는 성 크기에 쓴다
+  let lastConquestLevelsAt = 0;
   const conquestTiles = new Map(); // "x,y" -> { x, y, nickname, protectedUntil }
   let conquestAllTiles = []; // 미니맵용 — 전체 지도의 성 좌표(닉네임 없이 가볍게)
   let lastConquestAllTilesFetchAt = 0;
@@ -3537,30 +3529,42 @@
   const PVP_NOTIFY_INTERVAL_MS = 15000;
   let lastPvpNotifyFetchAt = 0;
 
-  function clampConquestCamera(x, y) {
-    const mapW = (conquestInfo && conquestInfo.mapWidth) || CONQUEST_VIEW_W;
-    const mapH = (conquestInfo && conquestInfo.mapHeight) || CONQUEST_VIEW_H;
-    const maxX = Math.max(0, mapW - CONQUEST_VIEW_W);
-    const maxY = Math.max(0, mapH - CONQUEST_VIEW_H);
-    return { x: Math.max(0, Math.min(maxX, Math.round(x))), y: Math.max(0, Math.min(maxY, Math.round(y))) };
+  // 화면에 보이는 칸 범위. 끌어 옮기는 동안에도 비어 보이지 않게 조금 넓게 받는다
+  function conquestBounds(pad) {
+    const v = WorldMap.view();
+    return { x0: Math.max(0, Math.floor(v.x0) - pad), y0: Math.max(0, Math.floor(v.y0) - pad), x1: Math.ceil(v.x1) + pad, y1: Math.ceil(v.y1) + pad };
   }
-
   async function loadConquestViewportTiles() {
-    if (!conquestCamera) return;
-    const pad = 3; // 드래그 중에도 화면이 덜 비어 보이도록 보이는 범위보다 살짝 넓게 미리 받아둔다
-    const x0 = Math.max(0, conquestCamera.x - pad);
-    const y0 = Math.max(0, conquestCamera.y - pad);
-    const x1 = conquestCamera.x + CONQUEST_VIEW_W - 1 + pad;
-    const y1 = conquestCamera.y + CONQUEST_VIEW_H - 1 + pad;
+    if (!conquestInfo || !conquestInfo.tile) return;
+    const { x0, y0, x1, y1 } = conquestBounds(3);
     try {
       const res = await apiRequest(`/api/conquest/tiles?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`);
+      // 성을 옮긴 플레이어가 옛 자리에 남지 않도록, 새로 받은 범위는 비우고 채운다
+      conquestTiles.forEach((t, key) => { if (t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1) conquestTiles.delete(key); });
       res.tiles.forEach((t) => conquestTiles.set(t.x + "," + t.y, t));
       renderConquestBody();
     } catch (e) {}
     try {
       const pathRes = await apiRequest(`/api/conquest/mission-paths?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`);
       conquestMissionPaths = pathRes.paths;
-      renderConquestGrid();
+      syncWorldMap();
+    } catch (e) {}
+  }
+  let conquestMoveTimer = null;
+  function onConquestMove() {
+    renderConquestStatus();
+    renderMinimapView();
+    clearTimeout(conquestMoveTimer);
+    conquestMoveTimer = setTimeout(loadConquestViewportTiles, 180);
+  }
+  // 지도에 그릴 성 크기를 정하려고 랭킹의 성 레벨을 5분에 한 번 받아 둔다(못 받아도 지도는 그대로 나온다)
+  async function loadConquestLevels() {
+    if (Date.now() - lastConquestLevelsAt < 300000) return;
+    lastConquestLevelsAt = Date.now();
+    try {
+      const res = await apiRequest("/api/leaderboard?limit=100");
+      conquestLevels = new Map((res.top || []).map((p) => [p.nickname, p.castleLevel || 0]));
+      syncWorldMap();
     } catch (e) {}
   }
 
@@ -3578,10 +3582,12 @@
     try {
       conquestInfo = await apiRequest("/api/conquest/me");
       if (conquestInfo.unlocked) maybeShowConquestTutorial();
-      if (conquestInfo.tile && !conquestCamera) {
-        conquestCamera = clampConquestCamera(conquestInfo.tile.x - Math.floor(CONQUEST_VIEW_W / 2), conquestInfo.tile.y - Math.floor(CONQUEST_VIEW_H / 2));
+      if (conquestInfo.tile) {
+        WorldMap.world(conquestInfo.mapWidth, conquestInfo.mapHeight, { ...conquestInfo.tile, level: state.tiles.castle.level });
+        if (!conquestCentered) { conquestCentered = true; centerConquest(conquestInfo.tile, false); }
+        loadConquestLevels();
+        await loadConquestViewportTiles();
       }
-      if (conquestInfo.tile) await loadConquestViewportTiles();
       const now = Date.now();
       if (conquestInfo.tile && now - lastConquestAllTilesFetchAt > CONQUEST_ALL_TILES_INTERVAL_MS) {
         lastConquestAllTilesFetchAt = now;
@@ -3665,6 +3671,8 @@
       headline = myOutcomeWin ? `🛡️ 승리! ${otherName}의 공격을 막아냈습니다` : `🛡️ 패배… ${otherName}에게 성이 약탈당했습니다`;
       detail = `아군 병력 ${m.result.defenderLost}명 손실` + (!myOutcomeWin && lootText ? ` · 약탈당함 ${lootText}` : "");
     }
+    const scene = isAttacker ? [...conquestTiles.values()].find((t) => t.playerId === m.targetPlayerId) : conquestInfo && conquestInfo.tile;
+    if (scene && !document.getElementById("screen-worldmap").hidden) WorldMap.clash(scene.x, scene.y);
     toast(`${headline}`);
     logEvent(`${headline} — ${detail}`, myOutcomeWin ? "battle-win" : "battle-lose");
     pushMail(myOutcomeWin ? "⚔️" : "💀", headline, detail);
@@ -3698,17 +3706,20 @@
         ? ` <span class="mission-result-tag ${(m.isMine ? m.result.attackerWins : !m.result.attackerWins) ? "win" : "lose"}">${(m.isMine ? m.result.attackerWins : !m.result.attackerWins) ? "승리" : "패배"}</span>`
         : "";
       if (m.isMine) {
-        if (m.phase === "outbound") return `<div class="conquest-mission-row">${kindLabel} → ${other} · 도착까지 ${formatCountdownShort(m.arriveAt - now)} <button class="btn-recall-mission" data-id="${m.id}">회군</button></div>`;
-        if (m.phase === "stationed") return `<div class="conquest-mission-row">${kindLabel} → ${other} · 주둔 중 <button class="btn-recall-mission" data-id="${m.id}">철수</button></div>`;
-        if (m.phase === "returning") return `<div class="conquest-mission-row">${kindLabel} → ${other} · 귀환 중 ${formatCountdownShort(m.returnArriveAt - now)}${resultTag}</div>`;
+        if (m.phase === "outbound") return `<div class="conquest-mission-row"><span>${kindLabel} → ${other} · 도착까지 ${formatCountdownShort(m.arriveAt - now)}</span><button class="btn-recall-mission" data-id="${m.id}">회군</button></div>`;
+        if (m.phase === "stationed") return `<div class="conquest-mission-row"><span>${kindLabel} → ${other} · 주둔 중</span><button class="btn-recall-mission" data-id="${m.id}">철수</button></div>`;
+        if (m.phase === "returning") return `<div class="conquest-mission-row"><span>${kindLabel} → ${other} · 귀환 중 ${formatCountdownShort(m.returnArriveAt - now)}${resultTag}</span></div>`;
       } else if (m.kind === "attack" && m.phase === "outbound") {
-        return `<div class="conquest-mission-row incoming">⚠️ ${other}의 공격이 오는 중! 도착까지 ${formatCountdownShort(m.arriveAt - now)}</div>`;
+        return `<div class="conquest-mission-row incoming"><span>⚠️ ${other}의 공격이 오는 중! 도착까지 ${formatCountdownShort(m.arriveAt - now)}</span></div>`;
       } else if (m.kind === "attack" && m.result) {
-        return `<div class="conquest-mission-row">${other}의 공격 결과${resultTag}</div>`;
+        return `<div class="conquest-mission-row"><span>${other}의 공격 결과${resultTag}</span></div>`;
       }
       return "";
     }).filter(Boolean);
-    wrap.innerHTML = rows.join("");
+    const out = conquestMissions.filter((m) => m.isMine).length, danger = conquestMissions.filter((m) => !m.isMine && m.kind === "attack" && m.phase === "outbound").length;
+    // 좁은 화면에서는 한 줄로 접어 두고, 누르면 펼친다(지도 위 부대마다 남은 시간이 따로 보인다)
+    wrap.innerHTML = rows.length ? `<button type="button" class="mission-fold${danger ? " incoming" : ""}" aria-expanded="${wrap.classList.contains("open")}">${danger ? `⚠️ 공격받는 중 ${danger} · ` : ""}출정 ${out}</button>${rows.join("")}` : "";
+    wrap.querySelectorAll(".mission-fold").forEach((b) => b.addEventListener("click", () => b.setAttribute("aria-expanded", wrap.classList.toggle("open"))));
     wrap.querySelectorAll(".btn-recall-mission").forEach((btn) => btn.addEventListener("click", () => recallConquestMission(Number(btn.dataset.id))));
   }
 
@@ -3744,7 +3755,9 @@
     try {
       const res = await apiRequest("/api/conquest/spawn", { method: "POST" });
       conquestInfo.tile = res.tile;
-      conquestCamera = clampConquestCamera(res.tile.x - Math.floor(CONQUEST_VIEW_W / 2), res.tile.y - Math.floor(CONQUEST_VIEW_H / 2));
+      WorldMap.world(conquestInfo.mapWidth, conquestInfo.mapHeight, { ...res.tile, level: state.tiles.castle.level });
+      conquestCentered = true;
+      centerConquest(res.tile, false);
       lastConquestFetchAt = 0;
       await loadConquestViewportTiles();
       renderConquestBody();
@@ -3765,142 +3778,73 @@
     return `${s}초`;
   }
 
-  // 좌표를 5가지 색조 변형 중 하나로 결정론적으로 배정 — 같은 칸은 항상 같은 색이라
-  // "여긴 아까 그 자리다/아니다"를 색으로 구분할 수 있게 한다.
-  function conquestTerrainClass(x, y) {
-    return "terrain-" + (((x * 31 + y * 17) % 5) + 5) % 5;
+  const centerConquest = (t, smooth) => WorldMap.center(t.x + 0.5, t.y + 0.5, smooth);
+  // 내 부대와 나를 치러 오는 부대는 출발·도착 시각을 알기 때문에 지금 있는 자리를 그린다.
+  // 남의 부대는 서버가 경로만 알려 주므로 길과 방향만 보인다.
+  function conquestSquads() {
+    const at = new Map(conquestMissionPaths.map((p) => [p.id, p]));
+    return conquestMissions.filter((m) => at.has(m.id) && (m.phase === "outbound" || (m.isMine && m.phase === "returning"))).map((m) => ({
+      ...at.get(m.id), phase: m.phase, departAt: m.departAt, arriveAt: m.arriveAt, returnArriveAt: m.returnArriveAt, enemy: !m.isMine,
+      label: () => `${m.isMine ? `부대 ${m.squadIndex + 1}` : m.originNickname} ${formatCountdownShort((m.phase === "returning" ? m.returnArriveAt : m.arriveAt) - Date.now())}`,
+    }));
   }
-  function renderConquestGrid() {
-    const field = document.getElementById("worldmap-field");
-    field.style.gridTemplateColumns = `repeat(${CONQUEST_VIEW_W}, ${CONQUEST_TILE_PX}px)`;
-    field.style.gridTemplateRows = `repeat(${CONQUEST_VIEW_H}, ${CONQUEST_TILE_PX}px)`;
-    // 배경(두 번째 레이어)을 카메라 좌표에 비례해 흘려서, 드래그/재조회로 화면이 바뀔 때
-    // 배경도 같이 움직이는 것처럼 보이게 한다(카메라가 고정된 채 타일만 바뀌면 "이동했다"는
-    // 느낌이 전혀 없었던 문제).
-    const bgX = -(conquestCamera.x * CONQUEST_BG_PARALLAX) % 480;
-    const bgY = -(conquestCamera.y * CONQUEST_BG_PARALLAX) % 300;
-    field.style.backgroundPosition = `center, ${bgX}px ${bgY}px`;
-    field.innerHTML = "";
-    const now = Date.now();
-    for (let dy = 0; dy < CONQUEST_VIEW_H; dy++) {
-      for (let dx = 0; dx < CONQUEST_VIEW_W; dx++) {
-        const x = conquestCamera.x + dx;
-        const y = conquestCamera.y + dy;
-        const cell = document.createElement("div");
-        cell.className = "conquest-cell " + conquestTerrainClass(x, y);
-        cell.title = `(${x}, ${y})`;
-        cell.dataset.x = x;
-        cell.dataset.y = y;
-        const isCorner = (dx === 0 || dx === CONQUEST_VIEW_W - 1) && (dy === 0 || dy === CONQUEST_VIEW_H - 1);
-        const occ = conquestTiles.get(x + "," + y);
-        const isMe = conquestInfo.tile && conquestInfo.tile.x === x && conquestInfo.tile.y === y;
-        if (isMe) cell.classList.add("me");
-        if (occ) {
-          cell.classList.add("occupied");
-          if (occ.protectedUntil > now) cell.classList.add("protected");
-          cell.innerHTML = `<span class="conquest-cell-icon">🏰</span><span class="conquest-cell-name"></span>`;
-          cell.querySelector(".conquest-cell-name").textContent = occ.nickname;
-        }
-        // 네 모서리 칸에만 좌표를 표시해 화면 안에서도 대략 어디쯤인지 감을 잡게 한다
-        // (칸마다 다 표시하면 너무 어지러워진다).
-        if (isCorner) cell.insertAdjacentHTML("beforeend", `<span class="conquest-cell-coord">${x},${y}</span>`);
-        field.appendChild(cell);
-      }
-    }
-    renderConquestMissionPaths(field);
+  function syncWorldMap() {
+    WorldMap.sync({ tiles: [...conquestTiles.values()], levels: conquestLevels, routes: conquestMissionPaths, squads: conquestSquads() });
   }
 
-  // 카메라 기준 타일 좌표 -> .worldmap-field 안에서의 픽셀 중심점(border 3px + padding
-  // 10px + 칸 크기 72px + gap 3px, style.css .worldmap-field와 맞춰뒀다).
-  function conquestTileCenterPx(worldX, worldY) {
-    const cellStep = CONQUEST_TILE_PX + 3;
-    const originOffset = 13;
-    return {
-      x: originOffset + (worldX - conquestCamera.x) * cellStep + CONQUEST_TILE_PX / 2,
-      y: originOffset + (worldY - conquestCamera.y) * cellStep + CONQUEST_TILE_PX / 2,
-    };
-  }
-  // 진행 중인 부대 이동 경로를 그리드 위에 선으로 겹쳐 그린다 — 내 부대뿐 아니라 뷰포트를
-  // 지나는 다른 플레이어의 부대도 포함된다(conquestMissionPaths, 서버가 world_tiles를
-  // 조인해 알려줌). 화면 밖으로 나가는 좌표는 부모 .worldmap-viewport의 overflow:hidden에
-  // 의해 자연스럽게 잘린다.
-  function renderConquestMissionPaths(field) {
-    if (!conquestMissionPaths.length) return;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "mission-path-overlay");
-    conquestMissionPaths.forEach((p) => {
-      const a = conquestTileCenterPx(p.originX, p.originY);
-      const b = conquestTileCenterPx(p.targetX, p.targetY);
-      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      line.setAttribute("x1", a.x);
-      line.setAttribute("y1", a.y);
-      line.setAttribute("x2", b.x);
-      line.setAttribute("y2", b.y);
-      line.setAttribute("class", "mission-path-line " + (p.kind === "attack" ? "attack" : "reinforce"));
-      svg.appendChild(line);
-    });
-    field.appendChild(svg);
-  }
-
-  // 미니맵: 지도 전체(0~mapWidth, 0~mapHeight)를 축소해 내 위치·다른 플레이어 성·
-  // 현재 뷰포트 범위를 점/사각형으로 표시한다.
+  // 미니맵: 지도 전체를 줄여 땅 모양 위에 내 위치·다른 성·지금 보는 범위를 표시한다.
+  const mapSize = () => [(conquestInfo && conquestInfo.mapWidth) || 200, (conquestInfo && conquestInfo.mapHeight) || 200];
   function renderMinimap() {
     const wrap = document.getElementById("conquest-minimap");
     const frame = document.getElementById("conquest-minimap-frame");
     if (!conquestInfo || !conquestInfo.tile) { wrap.hidden = true; return; }
     wrap.hidden = false;
-    const mapW = conquestInfo.mapWidth || CONQUEST_VIEW_W;
-    const mapH = conquestInfo.mapHeight || CONQUEST_VIEW_H;
+    const [mapW, mapH] = mapSize();
+    if (!frame.firstChild) {
+      frame.innerHTML = `<canvas></canvas><div class="minimap-dots"></div><div class="minimap-viewport"></div>`;
+      WorldMap.minimap(frame.firstChild);
+    }
     const pct = (v, total) => `${Math.min(100, Math.max(0, (v / total) * 100))}%`;
-    const dots = conquestAllTiles
-      .filter((t) => !(conquestInfo.tile && t.x === conquestInfo.tile.x && t.y === conquestInfo.tile.y))
-      .map((t) => `<div class="minimap-dot" style="left:${pct(t.x, mapW)};top:${pct(t.y, mapH)}"></div>`)
-      .join("");
-    const meDot = `<div class="minimap-me" style="left:${pct(conquestInfo.tile.x, mapW)};top:${pct(conquestInfo.tile.y, mapH)}"></div>`;
-    const viewportRect = conquestCamera
-      ? `<div class="minimap-viewport" style="left:${pct(conquestCamera.x, mapW)};top:${pct(conquestCamera.y, mapH)};width:${pct(CONQUEST_VIEW_W, mapW)};height:${pct(CONQUEST_VIEW_H, mapH)}"></div>`
-      : "";
-    frame.innerHTML = dots + meDot + viewportRect;
+    const me = conquestInfo.tile;
+    setHTML(frame.children[1], conquestAllTiles
+      .filter((t) => !(t.x === me.x && t.y === me.y))
+      .map((t) => `<div class="minimap-dot" style="left:${pct(t.x + 0.5, mapW)};top:${pct(t.y + 0.5, mapH)}"></div>`)
+      .join("") + `<div class="minimap-me" style="left:${pct(me.x + 0.5, mapW)};top:${pct(me.y + 0.5, mapH)}"></div>`);
+    renderMinimapView();
+  }
+  function renderMinimapView() {
+    const box = document.querySelector("#conquest-minimap-frame .minimap-viewport");
+    if (!box) return;
+    const v = WorldMap.view(), [mapW, mapH] = mapSize();
+    box.style.cssText = `left:${(v.x0 / mapW) * 100}%;top:${(v.y0 / mapH) * 100}%;width:${((v.x1 - v.x0) / mapW) * 100}%;height:${((v.y1 - v.y0) / mapH) * 100}%`;
   }
 
+  function renderConquestStatus() {
+    if (!conquestInfo || !conquestInfo.tile) return;
+    const left = conquestInfo.tile.protectedUntil - Date.now(), c = WorldMap.camera;
+    setHTML(document.getElementById("conquest-status"), `<p class="conquest-msg">내 성 (${conquestInfo.tile.x}, ${conquestInfo.tile.y})${left > 0 ? ` · 🛡️ 보호 중 (${formatCountdownShort(left)} 남음)` : ""} · <span class="nowrap">📍 지금 보는 곳 (${Math.floor(c.x)}, ${Math.floor(c.y)})</span></p>`);
+  }
   function renderConquestBody() {
     const statusEl = document.getElementById("conquest-status");
-    const field = document.getElementById("worldmap-field");
-    if (!conquestInfo) {
-      statusEl.innerHTML = `<p class="conquest-msg">불러오는 중...</p>`;
-      field.innerHTML = "";
+    const joined = !!(conquestInfo && conquestInfo.tile);
+    document.getElementById("screen-worldmap").classList.toggle("not-joined", !joined);
+    if (!joined) {
+      setHTML(statusEl, !conquestInfo
+        ? `<p class="conquest-msg">불러오는 중...</p>`
+        : !conquestInfo.unlocked
+          ? `<p class="conquest-msg">🔒 정복은 성 레벨 5부터 참가할 수 있습니다 (현재 성 레벨 ${state.tiles.castle.level} / 5)</p>`
+          : `<p class="conquest-msg">정복 맵에 참가하면 거대한 지도의 무작위 위치에 성이 배정되고, 30분간 다른 플레이어의 공격으로부터 보호받습니다.</p>
+        <button id="btn-conquest-spawn">⚔️ 정복 참가하기</button>`);
       document.getElementById("conquest-tile-info").hidden = true;
       document.getElementById("conquest-minimap").hidden = true;
       document.getElementById("conquest-missions").innerHTML = "";
       return;
     }
-    if (!conquestInfo.unlocked) {
-      statusEl.innerHTML = `<p class="conquest-msg">🔒 정복은 성 레벨 5부터 참가할 수 있습니다 (현재 성 레벨 ${state.tiles.castle.level} / 5)</p>`;
-      field.innerHTML = "";
-      document.getElementById("conquest-tile-info").hidden = true;
-      document.getElementById("conquest-minimap").hidden = true;
-      document.getElementById("conquest-missions").innerHTML = "";
-      return;
-    }
-    if (!conquestInfo.tile) {
-      statusEl.innerHTML = `
-        <p class="conquest-msg">정복 맵에 참가하면 거대한 지도의 무작위 위치에 성이 배정되고, 30분간 다른 플레이어의 공격으로부터 보호받습니다.</p>
-        <button id="btn-conquest-spawn">⚔️ 정복 참가하기</button>
-      `;
-      document.getElementById("btn-conquest-spawn").addEventListener("click", doConquestSpawn);
-      field.innerHTML = "";
-      document.getElementById("conquest-tile-info").hidden = true;
-      document.getElementById("conquest-minimap").hidden = true;
-      document.getElementById("conquest-missions").innerHTML = "";
-      return;
-    }
-    const protectedLeft = conquestInfo.tile.protectedUntil - Date.now();
-    const cx = conquestCamera ? conquestCamera.x + Math.floor(CONQUEST_VIEW_W / 2) : conquestInfo.tile.x;
-    const cy = conquestCamera ? conquestCamera.y + Math.floor(CONQUEST_VIEW_H / 2) : conquestInfo.tile.y;
-    statusEl.innerHTML = `<p class="conquest-msg">내 성 (${conquestInfo.tile.x}, ${conquestInfo.tile.y})${protectedLeft > 0 ? ` · 🛡️ 보호 중 (${formatCountdownShort(protectedLeft)} 남음)` : ""} · 📍 지금 보는 곳 (${cx}, ${cy})</p>`;
-    renderConquestGrid();
+    renderConquestStatus();
+    syncWorldMap();
     renderMinimap();
   }
+  document.getElementById("conquest-status").addEventListener("click", (e) => { if (e.target.closest("#btn-conquest-spawn")) doConquestSpawn(); });
 
   function renderWorldMap() {
     const screenEl = document.getElementById("screen-worldmap");
@@ -3914,34 +3858,10 @@
     }
   }
 
-  // window에 move/up 리스너를 다는 방식 — 뷰포트 요소 경계를 벗어나 빠르게 드래그해도
-  // (또는 setPointerCapture의 pointerleave 처리가 브라우저마다 미묘하게 달라도) 안정적으로 따라온다.
-  (function setupConquestDrag() {
-    const viewport = document.getElementById("worldmap-viewport");
-    const field = document.getElementById("worldmap-field");
-    let startPX = 0, startPY = 0, startCam = null;
-    function onMove(e) {
-      const scale = Math.min(viewport.clientWidth / field.offsetWidth, viewport.clientHeight / field.offsetHeight) || 1;
-      const dxTiles = -Math.round((e.clientX - startPX) / scale / CONQUEST_TILE_PX);
-      const dyTiles = -Math.round((e.clientY - startPY) / scale / CONQUEST_TILE_PX);
-      const next = clampConquestCamera(startCam.x + dxTiles, startCam.y + dyTiles);
-      if (next.x !== conquestCamera.x || next.y !== conquestCamera.y) {
-        conquestCamera = next;
-        lastConquestFetchAt = 0;
-        renderConquestBody();
-      }
-    }
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    }
-    viewport.addEventListener("pointerdown", (e) => {
-      if (!conquestCamera) return;
-      startPX = e.clientX; startPY = e.clientY; startCam = { x: conquestCamera.x, y: conquestCamera.y };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-    });
-  })();
+  WorldMap.init({ field: document.getElementById("worldmap-field"), viewport: document.getElementById("worldmap-viewport"), move: onConquestMove, pick: pickConquestTile });
+  document.getElementById("btn-map-in").addEventListener("click", () => WorldMap.zoom(1));
+  document.getElementById("btn-map-out").addEventListener("click", () => WorldMap.zoom(-1));
+  document.getElementById("btn-map-home").addEventListener("click", () => { if (conquestInfo && conquestInfo.tile) centerConquest(conquestInfo.tile, true); });
 
   // 타일을 클릭하면 내 위치에서 그 타일까지 예상 이동 시간(거리 기반, 이동속도 시스템)을
   // 보여준다 — 아직 공격 시스템은 없지만 이동속도 계산 자체는 이렇게 미리 확인 가능하다.
@@ -3988,6 +3908,9 @@
       if (res.shieldCleared && conquestInfo.tile) conquestInfo.tile.protectedUntil = 0;
       lastMissionSnapshot = ""; // 다음 폴링에서 무조건 최신 상태를 반영하도록
       infoEl.hidden = true;
+      WorldMap.select(null);
+      loadConquestViewportTiles(); // 출발한 부대가 지도에 바로 나타나게
+      refreshConquestMissions();
       renderConquestBody();
     } catch (e) {
       toast(e.message || "출정에 실패했습니다.");
@@ -4036,7 +3959,8 @@
     const infoEl = document.getElementById("conquest-tile-info");
     infoEl.hidden = false;
     const isMe = conquestInfo.tile && conquestInfo.tile.x === x && conquestInfo.tile.y === y;
-    const header = `<div class="ctf-title">📍 (${x}, ${y})${occ ? ` · ${occ.nickname}` : ""}</div>`;
+    WorldMap.select({ x, y });
+    const header = `<button type="button" class="ctf-close" aria-label="닫기"><i class="ic ic-x"></i></button><div class="ctf-title">📍 (${x}, ${y})${occ ? ` · ${occ.nickname}` : ""}</div>`;
     infoEl.innerHTML = `${header}<div class="ctf-line">이동 시간 계산 중...</div>`;
     let travelHTML = "";
     try {
@@ -4077,13 +4001,15 @@
       attachDispatchAutoMax(infoEl);
     });
   }
-  document.getElementById("worldmap-field").addEventListener("click", (e) => {
-    const cell = e.target.closest(".conquest-cell");
-    if (!cell || !conquestInfo || !conquestInfo.tile) return;
-    const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
-    const occ = cell.classList.contains("occupied") ? conquestTiles.get(x + "," + y) : null;
-    showConquestTileInfo(x, y, occ);
+  document.getElementById("conquest-tile-info").addEventListener("click", (e) => {
+    if (!e.target.closest(".ctf-close")) return;
+    e.currentTarget.hidden = true;
+    WorldMap.select(null);
   });
+  function pickConquestTile(x, y) {
+    if (!conquestInfo || !conquestInfo.tile) return;
+    showConquestTileInfo(x, y, conquestTiles.get(x + "," + y) || null);
+  }
   // 미니맵 클릭 → 그 좌표가 뷰포트 중앙에 오도록 카메라를 즉시 이동한다(먼 곳으로 이동할
   // 때 드래그로 여러 번 끌 필요 없이 한 번에 갈 수 있게). frame은 렌더마다 innerHTML만
   // 바뀌고 엘리먼트 자체는 그대로라 리스너를 한 번만 붙이면 된다.
@@ -4092,14 +4018,8 @@
     const rect = e.currentTarget.getBoundingClientRect();
     const fracX = (e.clientX - rect.left) / rect.width;
     const fracY = (e.clientY - rect.top) / rect.height;
-    const mapW = conquestInfo.mapWidth || CONQUEST_VIEW_W;
-    const mapH = conquestInfo.mapHeight || CONQUEST_VIEW_H;
-    conquestCamera = clampConquestCamera(
-      fracX * mapW - Math.floor(CONQUEST_VIEW_W / 2),
-      fracY * mapH - Math.floor(CONQUEST_VIEW_H / 2)
-    );
-    lastConquestFetchAt = 0;
-    loadConquestViewportTiles().then(renderConquestBody);
+    const [mapW, mapH] = mapSize();
+    WorldMap.center(fracX * mapW, fracY * mapH, true);
   });
   // ---------- 도시 지도 카메라 ----------
   // 픽셀아트는 화면의 실제 픽셀 기준 정수배로 키울 때만 선명하다. 그래서 확대 단계를
@@ -4233,22 +4153,9 @@
     document.getElementById("btn-zoom-home").addEventListener("click", resetCam);
   })();
 
-  // 정복 지도는 고정 크기로 그려 두고 화면에 맞춰 통째로 늘리거나 줄인다
-  function fitStageToViewport(stageEl, viewportEl) {
-    if (!stageEl || !viewportEl || stageEl.hidden || viewportEl.hidden) return;
-    stageEl.style.transform = "none";
-    const naturalW = stageEl.offsetWidth;
-    const naturalH = stageEl.offsetHeight;
-    if (!naturalW || !naturalH) return;
-    const availW = viewportEl.clientWidth;
-    const availH = viewportEl.clientHeight;
-    if (!availW || !availH) return;
-    const scale = Math.min(availW / naturalW, availH / naturalH);
-    stageEl.style.transform = `scale(${scale})`;
-  }
   function fitActiveScreen() {
     layoutCity();
-    fitStageToViewport(document.getElementById("worldmap-field"), document.getElementById("worldmap-viewport"));
+    WorldMap.resize();
   }
   let fitRaf = null;
   function scheduleFitActiveScreen() {
@@ -4266,6 +4173,7 @@
   function showScreen(name) {
     document.getElementById("city-viewport").hidden = name !== "city";
     document.body.classList.toggle("on-conquest", name === "worldmap");
+    WorldMap.run(name === "worldmap");
     document.getElementById("screen-worldmap").hidden = name !== "worldmap";
     if (name === "worldmap") renderWorldMap();
     fitActiveScreen();

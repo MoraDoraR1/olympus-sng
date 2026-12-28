@@ -141,30 +141,23 @@ z-index 순서: `#topbar`(20) < `.wall-frame`/`.board-wrap`(2) < `.modal-overlay
 - 모달이 아니라 **`.kingdom-stage`를 완전히 대체하는 화면 전환**(`showScreen('worldmap')`).
   더 이상 지그재그 퍼센트 좌표가 아니라 **200×200 정수 좌표 그리드**이고, 서버(`GET
   /api/conquest/tiles`)에서 뷰포트 범위(15×9칸)만 그때그때 받아와 렌더링한다
-- `.worldmap-viewport`(뷰포트, `overflow:hidden`) 안에 `.worldmap-field`(실제 타일이 그려지는
-  캔버스)가 있고, 카메라 좌표(`conquestCamera`) 기준으로 타일 픽셀 위치를 계산한다
-  (`CONQUEST_TILE_PX` 등, `game.js` 참고)
-- **드래그로 이동**: 뷰포트에 `pointerdown/move/up`을 걸어 카메라 좌표를 옮긴다. 미니맵
-  (`.conquest-minimap`)과 타일 클릭 시 상세 정보 패널(`.conquest-tile-info`)도 있다
+- 지형·성·부대는 `worldmap.js`(`window.WorldMap`)가 캔버스에 그리고, 이름표와 누르는 자리만 DOM(`.wm-castle`, `.wm-squad`)이다
+- **조작**: 끌기(관성), 휠·두 손가락 확대, 화살표 키, `#conquest-tools`의 확대·축소·내 성 버튼, 미니맵 누르기. 칸을 누르면 `.conquest-tile-info`가 열린다(휴대폰은 아래 시트)
+- 부대 목록(`#conquest-missions`)은 넓은 화면에서 미니맵 아래에, 좁은 화면에서 한 줄(`.mission-fold`)로 접힌다
 - 내 성 진입 조건은 **성 Lv.5 이상**(서버가 강제) — 진입 시 무작위 빈 칸에 배치되고
   30분 신규 보호를 받는다
 
-**리소스 구현 규칙**: 배경은 여전히 `.worldmap-field`에 통짜 타일링 텍스처를 깔 수 있지만,
-좌표계가 퍼센트가 아니라 **`CONQUEST_TILE_PX` 단위 그리드**로 바뀌었으므로 옛 지그재그
-배치 공식(`castlePosition`)은 더 이상 존재하지 않는다.
+**그림 규칙**: `VISUAL_OVERHAUL.md`의 '정복 맵·침략' 절.
 
 ### 5-2. 침략 모달(`#modal-worldcastles`) — PvE, NPC 성 20개
 
 - topbar "🏯 침략" 버튼(`#btn-worldcastles`) → 다른 모달들과 동일한 `.modal-overlay` 패턴
   (`modal-wide`), 지그재그 화면이 아니라 **세로로 나열된 목록**(`.raid-list`/`.raid-row`
   클래스를 보스 레이드 모달과 공유해 재사용 — 새 CSS를 만들지 않았다)
-- 각 행: 성 아이콘(레벨 구간별 4티어 `castle_t1`~`t4`, `worldCastleIconHTML`) · 이름(플레이버
+- 각 행: 도시 전경(레벨마다 한 장, `city_01~20.webp`, `worldCastleIconHTML`) · 이름(플레이버
   텍스트)+레벨 · 스탯(⚔️🛡️❤️) · 현재 약탈 가능 자원(`bank`) 미리보기 · 공격 버튼
 - 공격 버튼 클릭 시 모달을 닫고 기존 교전 모달(`openEngageModal("castle", id)`)로 이어진다
   — 별도의 전용 UI를 새로 만들지 않고 몬스터/레이드와 같은 교전 흐름을 재사용
-
-**리소스 구현 규칙**: 성 아이콘 에셋(4티어)은 그대로 재사용 가능 — 화면이 모달로
-바뀌었을 뿐 시각 자산 자체는 안 바뀌었다.
 
 ## 6. 타이틀 / 종료 화면
 

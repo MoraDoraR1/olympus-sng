@@ -89,7 +89,7 @@ if __name__ == "__main__":
     a = a.parse_args(); SOFT = a.soft
     if a.group == "PALETTE":  # python3 pixelize.py PALETTE <이름> --colors N : 여러 그룹을 합쳐 공용 팔레트를 새로 뽑는다
         S = []
-        for g, k in {"world": (("buildings", 9000), ("decor", 2500), ("walls", 1500), ("monsters", 9000), ("castles", 1500))}[a.dst]:
+        for g, k in {"world": (("buildings", 9000), ("decor", 2500), ("walls", 1500), ("monsters", 9000))}[a.dst]:
             for f in sorted((OUT/g).glob("*.png")):
                 if f.stem.count(".") == 0: rgb, body = shrink(f); x = rgb[body]; S.append(x[np.random.default_rng(1).choice(len(x), min(len(x), max(200, k//8)), replace=False)])
         save_palette(a.dst, build_palette(S, a.colors)); sys.exit()

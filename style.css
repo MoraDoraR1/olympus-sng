@@ -5,7 +5,7 @@
 /* --w/--h는 원본 픽셀 크기, --s는 배율. 그림 둘레의 빈 곳은 음수 여백으로 접는다 */
 .spr { --s: 1; display: block; max-width: none; width: calc(var(--w) * var(--s) * 1px); height: calc(var(--h) * var(--s) * 1px); margin: calc(var(--mt) * var(--s) * -1px) calc(var(--mx) * var(--s) * -1px) calc(var(--mb) * var(--s) * -1px); }
 .spr-b { --w: 144; --h: 144; --mt: 26; --mx: 22; --mb: 12; } .spr-c { --w: 256; --h: 216; --mt: 28; --mx: 30; --mb: 22; } .spr-w { --w: 120; --h: 112; --mt: 14; --mx: 6; --mb: 10; }
-.spr-m { --w: 176; --h: 152; --mt: 26; --mx: 26; --mb: 8; } .spr-r { --w: 224; --h: 184; --mt: 26; --mx: 44; --mb: 16; } .spr-wc { --w: 80; --h: 88; --mt: 6; --mx: 4; --mb: 12; }
+.spr-m { --w: 176; --h: 152; --mt: 26; --mx: 26; --mb: 8; } .spr-r { --w: 224; --h: 184; --mt: 26; --mx: 44; --mb: 16; }
 .unit { display: block; width: 48px; height: 52px; background: 0 0 / 192px 104px no-repeat; animation: walk .64s steps(4) infinite; }
 .unit.bk { background-position-y: -52px; } .unit.mir { scale: -1 1; transform-origin: 22px 43px; }
 .u-hoplite { background-image: url("assets/units/hoplite.png"); } .u-farmer { background-image: url("assets/units/farmer.png"); } .u-lady { background-image: url("assets/units/lady.png"); } .u-noble { background-image: url("assets/units/noble.png"); } .u-cat { background-image: url("assets/units/cat.png"); animation-duration: .5s; }
@@ -99,10 +99,11 @@
 .mrecommend { display: inline-flex; align-items: center; gap: 4px; --sz: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--on-soft); }
 .mstatus { --sz: 15px; color: #F0CF93; font-variant-numeric: tabular-nums; } .mstatus.battle { color: #FFB6A4; }
 .do-attack { min-height: 32px; padding: 0 13px; font-size: 14px; border-radius: 0; }
-.monster-card.in-battle .icon .spr { animation: shake .3s steps(3) infinite; }
-@keyframes shake { 25% { translate: -2px 0; } 75% { translate: 2px 0; } }
-.battle-clash { position: absolute; left: -12px; top: -64px; animation: clash .5s steps(2) infinite; }
-@keyframes clash { 50% { scale: 1.25; rotate: 12deg; } }
+/* 칼자국은 지나간 방향으로 잔상이 남는 그림 띠(tools/art/slash.py), 맞은 쪽은 0.2초쯤 밀리며 옅은 겹상이 남는다 */
+.slash { width: 64px; height: 64px; background: url("assets/ui/slash.webp") 0 0 / 768px 64px no-repeat; image-rendering: pixelated; animation: slash 1.1s steps(12) infinite; } @keyframes slash { to { background-position-x: -768px; } }
+.monster-card.in-battle .icon .spr, .rb-boss-icon { animation: struck 1.1s linear infinite; }
+@keyframes struck { 0%, 12%, 34%, 54%, 76%, 100% { translate: 0 0; filter: none; } 16% { translate: 5px 1px; filter: drop-shadow(-4px 0 0 rgba(255,236,200,.4)) drop-shadow(-4px 0 0 rgba(255,236,200,.22)); } 24% { translate: 3px 0; filter: drop-shadow(-2px 0 0 rgba(255,236,200,.25)); } 58% { translate: -4px 1px; filter: drop-shadow(4px 0 0 rgba(255,236,200,.4)) drop-shadow(4px 0 0 rgba(255,236,200,.22)); } 66% { translate: -2px 0; filter: drop-shadow(2px 0 0 rgba(255,236,200,.25)); } }
+.battle-clash { position: absolute; left: -32px; top: -66px; }
 .squad { position: absolute; left: 0; top: 0; z-index: 1200; transition: translate 1s linear; pointer-events: none; }
 .squad .folk { transition: translate .4s linear; animation: folk-walk .56s steps(4) infinite; } .squad .folk.bk { background-position-y: -46px; } .squad .folk:nth-child(2n) { animation-delay: -.3s; }
 @keyframes folk-walk { to { background-position-x: -176px; } }
@@ -139,7 +140,8 @@
 @media (max-width: 760px), (max-height: 480px) {
   .tag, .wall-badge, .mline { height: 23px; padding: 0 7px; gap: 5px; font-size: 13px; } .mline + .mline { height: 32px; padding-right: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .unit, .squad .folk, .flick, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
+@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .slash, .rb-boss-icon, .unit, .squad .folk, .flick, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
+@media (prefers-reduced-motion: reduce) { .slash { background-position-x: -128px; } }
 
 /* ---------- 여관 영입 연출(등급별 임팩트 차등) ----------
    확률표 기준 ★1~3(83%)·★4~5(16.5%)·★6~7(0.45%)·★8/까미(0.1%) 구간이 극단적으로
@@ -244,29 +246,38 @@
 }
 
 /* ---------- 정복 지도 ---------- */
-/* city-viewport와 동일한 스케일-투-핏 구조 — worldmap-field는 고정 픽셀 캔버스로 두고
-   JS가 worldmap-viewport 크기에 맞춰 통째로 늘리거나 줄인다 */
-.worldmap-viewport {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  touch-action: none;
-}
-.worldmap-viewport:active { cursor: grabbing; }
+/* 지형·성·부대는 worldmap.js가 캔버스에 그리고, 이름표와 누르는 자리는 그 위에 얹는다 */
+.worldmap-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #4C4E36; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.worldmap-viewport:focus-visible { outline: 3px solid #E9D9A0; outline-offset: -3px; }
+.worldmap-viewport.dragging, .worldmap-viewport.dragging .wm-castle { cursor: grabbing; }
+.not-joined .worldmap-viewport { cursor: default; } .not-joined #conquest-tools { display: none; }
+.worldmap-field, .wm-labels { position: absolute; inset: 0; }
+.wm-labels { inset: auto; left: 0; top: 0; }
+.wm-canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+/* 성 하나 = 단추 하나. 그림은 캔버스에 있으므로 단추는 비어 있고 이름만 보인다 */
+.worldmap-viewport .wm-castle, .worldmap-viewport .wm-castle:hover, .worldmap-viewport .wm-castle:active { background: none; box-shadow: none; transform: none; }
+.wm-castle { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 10px; cursor: pointer; }
+.wm-castle:focus-visible { outline: 3px solid #F3E6B8; outline-offset: 2px; }
+.wm-name { position: absolute; left: 50%; top: calc(100% - 4px); transform: translateX(-50%); display: flex; align-items: baseline; gap: 5px; white-space: nowrap; color: #FFF9EA; font-size: 15px; font-weight: 700; line-height: 1.3; text-shadow: 0 0 3px #1B170F, 0 0 3px #1B170F, 0 1px 2px #1B170F, 0 0 7px rgba(27,23,15,.8); }
+.wm-name small { color: #EBCF8E; font-size: 13px; font-weight: 700; }
+.wm-castle.me .wm-name { padding: 2px 10px 3px; border-radius: 4px; background: #2F5377; text-shadow: none; } .wm-castle.me .wm-name small { color: #D9E6EE; }
+.wm-castle:hover .wm-name { text-decoration: underline; text-underline-offset: 3px; }
+.wm-squad { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 4px; background: #2F5377; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; } .wm-squad.enemy { background: #8E3522; }
+.wm-chip { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 3px; background: rgba(30,26,18,.78); color: #F4EFDF; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 .worldmap-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: var(--bar); color: var(--on-bar); } .worldmap-header h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 20px; --sz: 30px; }
-.conquest-status { padding: 10px 20px 0; text-align: center; }
-.conquest-msg { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.conquest-status { padding: 0 20px 10px; background: var(--bar); color: var(--on-bar); }
+.conquest-msg { font-size: 15px; font-weight: 600; margin: 0; }
+@media (min-width: 900px) { #screen-worldmap:not(.not-joined) .conquest-status { position: absolute; left: 180px; right: 230px; top: var(--hud-h); height: 62px; padding: 0; display: flex; align-items: center; z-index: 5; background: none; } }
+/* 아직 참가하지 않았을 때: 지도를 배경으로 가운데에 안내를 띄운다 */
+.not-joined .conquest-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: min(460px, calc(100% - 32px)); padding: 24px; border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow); text-align: center; } .not-joined .conquest-status button { margin-top: 16px; }
 .conquest-tile-info {
-  position: absolute; top: calc(var(--hud-h) + 76px); right: 20px; z-index: 15;
+  position: absolute; top: calc(var(--hud-h) + 76px); right: 20px; z-index: 21;
   background: var(--paper); border-radius: 8px; padding: 14px 16px;
   font-size: 15px; line-height: 1.5; box-shadow: var(--shadow); width: 320px; max-width: calc(100vw - 24px);
   max-height: calc(100% - var(--hud-h) - 92px); overflow-y: auto;
 }
 .conquest-tile-info[hidden] { display: none; }
+.ctf-close { float: right; min-width: 40px; min-height: 40px; margin: -8px -10px 0 6px; padding: 0; background: none; color: var(--ink-soft); box-shadow: none; }
 .conquest-tile-info .ctf-title { margin-bottom: 4px; font-size: 17px; font-weight: 700; }
 .conquest-tile-info .ctf-line { color: var(--ink-soft); font-size: 14px; }
 .ctf-actions { display: flex; gap: 6px; margin-top: 8px; }
@@ -275,71 +286,24 @@
 .ctf-troop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .ctf-troop-row input { width: 92px; }
 .ctf-submit { margin-top: 4px; }
-.conquest-missions { padding: 0 20px 8px; display: flex; flex-direction: column; gap: 4px; }
-.conquest-mission-row { font-size: 14px; font-weight: 600; background: var(--card); border-radius: 6px; padding: 8px 12px; }
-.conquest-mission-row.incoming { color: var(--bad); }
+.conquest-missions { display: flex; flex-direction: column; background: var(--bar); color: var(--on-bar); } .conquest-missions:empty { display: none; }
+/* 넓은 화면: 작은 지도 아래에 출정 중인 부대 목록을 세운다 */
+@media (min-width: 761px) and (min-height: 481px) { .conquest-missions { position: absolute; left: 20px; top: calc(var(--hud-h) + 306px); z-index: 14; width: 300px; max-height: calc(100% - var(--hud-h) - 390px); overflow-y: auto; border-radius: 8px; box-shadow: var(--shadow); } .conquest-missions .conquest-mission-row { padding: 8px 12px; line-height: 1.4; } .conquest-missions .conquest-mission-row:first-child { border-top: 0; } }
+.mission-fold { display: none; } .nowrap { white-space: nowrap; }
+@media (max-width: 760px), (max-height: 480px) {
+  .mission-fold { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 0; border-top: 1px solid rgba(255,255,255,.1); background: none; box-shadow: none; color: var(--on-bar); font-size: 14px; } .mission-fold.incoming, .mission-fold.incoming:hover { background: #7A2C1C; } .mission-fold::after { content: ""; margin-left: auto; border: 6px solid transparent; border-top-color: currentColor; translate: 0 3px; } .mission-fold[aria-expanded="true"]::after { rotate: 180deg; translate: 0 -3px; }
+  .conquest-missions:not(.open) .conquest-mission-row { display: none; } .conquest-missions { max-height: 200px; overflow-y: auto; } .conquest-missions .conquest-mission-row { padding: 5px 14px; }
+}
+/* 가로로 든 휴대폰: 머리줄 하나에 모으고 부대 목록은 지도 위에 접어 띄운다 */
+@media (max-height: 480px) and (min-width: 640px) {
+  #screen-worldmap:not(.not-joined) .conquest-status { position: absolute; left: 110px; right: 190px; top: var(--hud-h); height: 56px; padding: 0; display: flex; align-items: center; z-index: 5; background: none; } .conquest-status .conquest-msg { font-size: 13px; }
+  .conquest-missions { position: absolute; left: 152px; top: calc(var(--hud-h) + 64px); z-index: 14; border-radius: 6px; } .mission-fold { border: 0; border-radius: 6px; } .on-conquest .log-widget { display: none; }
+}
+.conquest-mission-row { display: flex; align-items: center; gap: 10px; padding: 6px 20px; border-top: 1px solid rgba(255,255,255,.1); color: var(--on-bar); font-size: 14px; font-weight: 600; } .conquest-mission-row > span:first-child { flex: 1; min-width: 0; } .conquest-mission-row button { flex: none; min-height: 40px; padding: 0 14px; }
+.conquest-mission-row.incoming { background: #7A2C1C; color: #fff; }
 .mission-result-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 13px; font-weight: 700; margin-left: 4px; }
 .mission-result-tag.win { background: #3F6B33; color: #fff; }
 .mission-result-tag.lose { background: #9A3A27; color: #fff; }
-/* 그리드 칸 수(15x9)·칸 크기(72px)는 game.js의 CONQUEST_VIEW_W/H·CONQUEST_TILE_PX와
-   맞춰져 있다 — JS가 매 렌더마다 같은 값을 다시 넣어주지만, 로그인 전/로딩 중처럼
-   JS가 아직 안 그린 상태에서도 빈 그리드가 정상 크기로 보이도록 기본값도 둔다. */
-.worldmap-field {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(15, 72px);
-  grid-template-rows: repeat(9, 72px);
-  gap: 3px;
-  flex: 0 0 auto;
-  padding: 10px;
-  border: 3px dashed var(--line); border-radius: 20px;
-  /* background.svg를 카메라 좌표에 맞춰 반복 타일링한다(아래 두 줄) — 실제 크기는
-     game.js가 렌더/드래그마다 background-position을 조정해 채워준다. background-size는
-     칸 크기(72px)에 맞춘 배수로 고정해 카메라 이동 방향과 배경이 정확히 같은 비율로 흐르게 한다. */
-  background-image: linear-gradient(160deg, rgba(231,162,107,0.08), transparent), url("assets/worldmap/background.svg");
-  background-repeat: no-repeat, repeat;
-  background-size: cover, 480px 300px;
-  background-position: center, 0 0;
-  transform-origin: center center;
-  user-select: none;
-}
-.conquest-cell {
-  width: 72px; height: 72px; border-radius: 8px;
-  background: color-mix(in srgb, var(--card) 55%, #4a7a4f);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 2px; overflow: hidden;
-  position: relative;
-}
-/* 진행 중인 부대 이동 경로 — 내 부대와 뷰포트를 지나는 다른 플레이어의 부대 모두 표시된다.
-   그리드 칸 위에 겹쳐 그려지되 클릭은 통과시켜야 하므로 pointer-events:none. */
-.mission-path-overlay {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; overflow: visible;
-}
-.mission-path-line { stroke-width: 3; stroke-linecap: round; }
-.mission-path-line.attack { stroke: #d1453b; stroke-dasharray: 8 6; }
-.mission-path-line.reinforce { stroke: #4a90d9; stroke-dasharray: 8 6; }
-/* 좌표 해시로 배정되는 지형 색조 변형(terrain-0~4) — 완전히 동일해 보이던 타일에
-   미세한 구분을 줘서 "여긴 아까 지나온 곳과 다르다"는 시각적 단서를 준다. */
-.conquest-cell.terrain-0 { background: color-mix(in srgb, var(--card) 55%, #4a7a4f); }
-.conquest-cell.terrain-1 { background: color-mix(in srgb, var(--card) 55%, #6b8f4a); }
-.conquest-cell.terrain-2 { background: color-mix(in srgb, var(--card) 55%, #4a7a6a); }
-.conquest-cell.terrain-3 { background: color-mix(in srgb, var(--card) 55%, #8a8a4a); }
-.conquest-cell.terrain-4 { background: color-mix(in srgb, var(--card) 55%, #5a6f8a); }
-.conquest-cell.occupied { background: color-mix(in srgb, var(--card) 55%, #B4532F); }
-.conquest-cell.me { outline: 3px solid #D9A441; outline-offset: -3px; }
-.conquest-cell.protected { box-shadow: inset 0 0 0 2px #6bd4ff; }
-.conquest-cell-icon { font-size: 1.5rem; line-height: 1; }
-.conquest-cell-name {
-  font-size: 13px; font-weight: 600;
-  max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.conquest-cell-coord {
-  position: absolute; bottom: 2px; right: 3px;
-  font-size: 11px; font-weight: 600; color: rgba(0,0,0,.5);
-  pointer-events: none;
-}
-
 /* ---------- 미니맵: 전체 지도에서 지금 보고 있는 위치·다른 플레이어 성을 한눈에 ----------
    예전엔 좌하단(bottom:16px)에 있었는데, 화면 하단 중앙에 뜨는 토스트 알림(.toast,
    bottom:20px)이 길어지면(예: 전투 결과 알림) 폭이 넓어져 좌하단까지 가리는 일이 잦았다
@@ -352,28 +316,20 @@
 }
 .conquest-minimap-frame {
   position: relative; width: 100%; height: 100%;
-  background: color-mix(in srgb, var(--card) 55%, #4a7a4f);
-  border-radius: 8px; overflow: hidden;
+  background: #5E6242;
+  border-radius: 4px; overflow: hidden;
   cursor: pointer;
 }
+.conquest-minimap-frame canvas, .minimap-dots { position: absolute; inset: 0; width: 100%; height: 100%; } .conquest-minimap-frame canvas { image-rendering: pixelated; }
 .minimap-dot {
   position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px;
-  border-radius: 50%; background: #B4532F; box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+  border-radius: 50%; background: #D9674B; box-shadow: 0 0 0 1px rgba(20,14,8,.75);
 }
 .minimap-me {
   position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px;
-  border-radius: 50%; background: #D9A441; box-shadow: 0 0 0 2px rgba(0,0,0,.5);
+  border-radius: 50%; background: #9CC6E4; box-shadow: 0 0 0 2px #1E3448;
 }
-/* 실제 뷰포트(15x9칸)는 지도 전체(200x200) 기준 비율이 매우 작아 얇은 테두리만으로는
-   거의 안 보였다 — 두꺼운 테두리 + 옅은 채움색 + 최소 크기를 둬서 아무리 축소돼도
-   항상 눈에 띄게 했다. */
-.minimap-viewport {
-  position: absolute; border: 2.5px solid #D9A441; border-radius: 3px;
-  background: rgba(232, 185, 59, .22);
-  min-width: 12px; min-height: 12px;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.35);
-  pointer-events: none;
-}
+.minimap-viewport { position: absolute; min-width: 10px; min-height: 10px; border: 2px solid #FFF4D2; background: rgba(255,244,210,.14); box-shadow: 0 0 0 1px rgba(20,14,8,.6); pointer-events: none; }
 /* 휴대폰: 작은 지도는 왼쪽 아래로, 칸 정보는 아래에서 올라오는 시트로 */
-@media (max-width: 760px), (max-height: 480px) { .conquest-minimap { left: 10px; top: auto; bottom: 74px; width: 132px; height: 132px; padding: 4px; } .conquest-status { padding: 8px 14px 0; } }
+@media (max-width: 760px), (max-height: 480px) { .conquest-minimap { left: 10px; top: auto; bottom: 12px; width: 132px; height: 132px; padding: 4px; } .conquest-status { padding: 0 14px 8px; } }
 @media (max-width: 760px) { .on-conquest .log-widget { display: none; } .conquest-tile-info { top: auto; right: 0; bottom: 0; left: 0; z-index: 30; width: auto; max-width: none; max-height: 62%; border-radius: 12px 12px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }

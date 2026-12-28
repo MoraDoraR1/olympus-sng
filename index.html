@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#24261F" />
 <title>올림포스 도시</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8F%9B%EF%B8%8F</text></svg>" />
-<link rel="stylesheet" href="assets/fonts/pretendard/pretendard.css?v=13" />
-<link rel="stylesheet" href="assets/ui/icons.css?v=13" />
-<link rel="stylesheet" href="ui.css?v=13" />
-<link rel="stylesheet" href="style.css?v=13" />
+<link rel="stylesheet" href="assets/fonts/pretendard/pretendard.css?v=14" />
+<link rel="stylesheet" href="assets/ui/icons.css?v=14" />
+<link rel="stylesheet" href="ui.css?v=14" />
+<link rel="stylesheet" href="style.css?v=14" />
 </head>
 <body>
   <header id="topbar">
@@ -90,8 +90,13 @@
     <div class="conquest-minimap" id="conquest-minimap" hidden>
       <div class="conquest-minimap-frame" id="conquest-minimap-frame"></div>
     </div>
-    <div class="worldmap-viewport" id="worldmap-viewport">
+    <div class="worldmap-viewport" id="worldmap-viewport" tabindex="0" aria-label="정복 지도. 끌거나 화살표 키로 움직입니다">
       <div class="worldmap-field" id="worldmap-field"></div>
+    </div>
+    <div class="map-tools" id="conquest-tools">
+      <button id="btn-map-in" class="btn-icon" title="확대" aria-label="확대"><i class="ic ic-plus"></i></button>
+      <button id="btn-map-out" class="btn-icon" title="축소" aria-label="축소"><i class="ic ic-minus"></i></button>
+      <button id="btn-map-home" class="btn-icon" title="내 성으로 이동" aria-label="내 성으로 이동"><i class="ic ic-castle"></i></button>
     </div>
   </div>
 
@@ -348,11 +353,13 @@
   </div>
 
   <script src="data/heroes.js"></script>
-  <script src="data/city.js?v=13"></script>
-  <script src="icons.js?v=13"></script>
-  <script src="citylife.js?v=13"></script>
-  <script src="data/citylight.js?v=13"></script>
-  <script src="sky.js?v=13"></script>
-  <script src="game.js?v=13"></script>
+  <script src="data/city.js?v=14"></script>
+  <script src="icons.js?v=14"></script>
+  <script src="citylife.js?v=14"></script>
+  <script src="data/citylight.js?v=14"></script>
+  <script src="sky.js?v=14"></script>
+  <script src="data/worldmap.js?v=14"></script>
+  <script src="worldmap.js?v=14"></script>
+  <script src="game.js?v=14"></script>
 </body>
 </html>

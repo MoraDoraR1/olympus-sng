@@ -281,5 +281,7 @@ void main(){
     wallTier = tier;
     place();
   }
-  return { init, sync, view, cyclePin, phase: () => ({ ...w, load }), get pin() { return pin; } };
+  // 정복 지도도 같은 하늘빛을 쓴다: 곱하는 색과 시간대 비중
+  const light = () => { if (!stage) readClock(); return { tint: mix(TINT), ...w }; };
+  return { init, sync, view, cyclePin, light, phase: () => ({ ...w, load }), get pin() { return pin; } };
 })();
