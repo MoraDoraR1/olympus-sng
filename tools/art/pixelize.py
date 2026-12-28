@@ -5,7 +5,7 @@ import sys, os, json, argparse, numpy as np
 from PIL import Image
 from pathlib import Path
 HERE = Path(__file__).parent; OUT = Path(os.environ.get("ART_OUT", HERE/"out")); SS = 4
-INK = (54, 36, 34); SHADOW = (34, 44, 40, 92)
+INK = (54, 36, 34); SHADOW = (30, 30, 26, 100)
 
 def to_lab(c):
     c = np.asarray(c, float)/255; c = np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4)
@@ -25,14 +25,22 @@ def edges(f, rgb, body):
         zq = np.roll(z, (dy, dx), (0, 1)); nq = np.roll(n, (dy, dx), (0, 1)); bq = np.roll(body, (dy, dx), (0, 1)) & body; dd = z-zq  # >0 이면 이웃이 더 앞
         dark = np.maximum(dark, np.where(bq, np.clip((dd-.38)/.5, 0, 1), 0)); lit |= bq & (abs(dd) < .22) & ((n*nq).sum(-1) < .72) & (n[..., 2] > nq[..., 2]+.25)
     k = dark[..., None]; rgb = rgb*(1-k*np.array([.42, .46, .36])); lit = lit & (dark < .1); return np.where(lit[..., None], np.minimum(255, rgb*1.13+12), rgb)
+def blur(a, s):
+    r = int(3*s)+1; k = np.exp(-np.arange(-r, r+1)**2/(2*s*s)); k /= k.sum()
+    for ax in (0, 1): a = sum(w*np.roll(a, i-r, ax) for i, w in enumerate(k))
+    return a
+SOFT = False  # 건물: 안쪽 윤곽선·모서리 하이라이트·선명화를 빼고 살짝 번지게 해 질감이 뭉개지도록 한다
 def shrink(f, sharp=.3):
-    a = np.asarray(Image.open(f).convert("RGBA")).astype(float); h, w = a.shape[0]//SS, a.shape[1]//SS; a = a.reshape(h, SS, w, SS, 4); al = a[..., 3:]/255
+    a = np.asarray(Image.open(f).convert("RGBA")).astype(float)
+    if SOFT:
+        q = a.copy(); q[..., :3] *= q[..., 3:]/255; q = blur(q, SOFT); a[..., :3] = q[..., :3]*255/np.maximum(q[..., 3:], 1e-3); sharp = 0
+    h, w = a.shape[0]//SS, a.shape[1]//SS; a = a.reshape(h, SS, w, SS, 4); al = a[..., 3:]/255
     s = al.sum((1, 3)); rgb = (a[..., :3]*al).sum((1, 3))/np.maximum(s, 1e-6); cov = s[..., 0]/(SS*SS); body = cov > .5
     if sharp:  # 본체 안에서만 살짝 선명하게
         m = body[..., None].astype(float); num = np.zeros_like(rgb); den = np.zeros_like(m)
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): num += np.roll(rgb*m, (dy, dx), (0, 1)); den += np.roll(m, (dy, dx), (0, 1))
         rgb = np.where(den > 0, rgb+sharp*(rgb-num/np.maximum(den, 1)), rgb)
-    return grade(np.clip(edges(Path(f), rgb, body), 0, 255)), body
+    return grade(np.clip(rgb if SOFT else edges(Path(f), rgb, body), 0, 255), *((1.04, 1.06) if SOFT else ())), body
 def build_palette(samples, k, seed=1):
     r = np.random.default_rng(seed); x = np.concatenate(samples); x = x[r.choice(len(x), min(len(x), 60000), replace=False)]; lab = to_lab(x)*np.array([1, 1.5, 1.5])
     c = lab[r.choice(len(lab), k, replace=False)]
@@ -53,14 +61,31 @@ def finish(rgb, body, pal, shadow=None, outline=True, sides=True):
         if sides: n[:, 1:] |= body[:, :-1]; n[:, :-1] |= body[:, 1:]
         o[n & ~body] = (*INK, 255)
     return Image.fromarray(o)
+def ground_in(im, seed, line, tuft=.28):
+    """건물 밑단을 땅에 앉힌다: 먹선 대신 제 색을 어둡게 한 선, 그 아래 번지는 접지 그림자, 밑동을 덮는 풀과 흙.
+    line(x): 그 열에서 '땅에 닿은 밑단'으로 볼 가장 높은 y. 이보다 위에서 끝나는 것(깃발·처마)은 건드리지 않는다."""
+    a = np.array(im); r = np.random.default_rng(seed); h, w = a.shape[:2]; ink = (a[..., 3] == 255) & (a[..., :3] == INK).all(-1); body = (a[..., 3] == 255) & ~ink; o = a.copy()
+    for x in range(1, w-1):
+        ys = np.nonzero(body[:, x])[0]
+        if not len(ys) or ys[-1] < line(x): continue
+        y = ys[-1]; c = a[y, x, :3].astype(float); o[y+1:, x][ink[y+1:, x]] = 0; g = r.random()
+        for j, al in enumerate((205, 128, 74, 34)):  # 접지 그림자: 아래로 갈수록 옅다
+            if y+1+j < h and (j < 2 or g > .25*j-.3): o[y+1+j, x] = (*(np.array([34, 27, 20])*.8+c*.2*(j == 0)).astype(int), max(al, int(o[y+1+j, x, 3])))
+        if g > 1-tuft:  # 밑동을 덮는 풀포기·흙
+            k = np.array([(74, 76, 44), (88, 84, 50), (104, 88, 60), (62, 66, 40)][r.integers(4)])*r.uniform(.85, 1.15)
+            for j in range(r.integers(1, 4)): o[y+1-j, x] = (*np.clip(k*(.8+.16*j), 0, 255).astype(int), 255)
+    for y in range(1, h-1):  # 옆선이 땅에 닿는 곳도 먹선을 누그러뜨린다
+        for x in range(1, w-1):
+            if ink[y, x] and o[y, x, 3] == 255 and y >= line(x)-4: q = a[y, x-1] if body[y, x-1] else a[y, x+1]; o[y, x, :3] = (q[:3]*.5).astype(int) if q[3] == 255 else o[y, x, :3]
+    return Image.fromarray(o)
 def load_palette(name): return np.array([[int(h[i:i+2], 16) for i in (1, 3, 5)] for h in json.loads((HERE/f"palettes/{name}.json").read_text())])
 def save_palette(name, pal): p = HERE/f"palettes/{name}.json"; p.parent.mkdir(exist_ok=True); p.write_text(json.dumps(sorted("#%02X%02X%02X" % tuple(c) for c in pal)))
 def save_png(im, dst):
     dst.parent.mkdir(parents=True, exist_ok=True); im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(dst, optimize=True) if False else im.save(dst, optimize=True)
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("group"); a.add_argument("dst"); a.add_argument("--palette", default="world"); a.add_argument("--colors", type=int, default=72); a.add_argument("--rebuild", action="store_true"); a.add_argument("--no-shadow", action="store_true"); a.add_argument("--no-outline", action="store_true"); a.add_argument("--only", default="")
-    a = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument("group"); a.add_argument("dst"); a.add_argument("--palette", default="world"); a.add_argument("--seat", action="store_true", help="건물 밑단을 땅에 앉힌다"); a.add_argument("--colors", type=int, default=72); a.add_argument("--rebuild", action="store_true"); a.add_argument("--no-shadow", action="store_true"); a.add_argument("--no-outline", action="store_true"); a.add_argument("--only", default=""); a.add_argument("--soft", type=float, default=0)
+    a = a.parse_args(); SOFT = a.soft
     if a.group == "PALETTE":  # python3 pixelize.py PALETTE <이름> --colors N : 여러 그룹을 합쳐 공용 팔레트를 새로 뽑는다
         S = []
         for g, k in {"world": (("buildings", 9000), ("decor", 2500), ("walls", 1500), ("monsters", 9000), ("castles", 1500))}[a.dst]:
@@ -75,5 +100,6 @@ if __name__ == "__main__":
         sh = f.with_name(f.stem+".sh.png"); s = np.asarray(Image.open(sh).convert("RGBA"))[..., 3]/255 if sh.exists() and not a.no_shadow else None
         dst = Path(a.dst)/f.name; im = finish(rgb, body, build_palette([rgb[body]], 40) if own else pal, s, not a.no_outline)
         if f.stem in lock: im.paste(Image.open(HERE/f"picked/{f.name}"), tuple(lock[f.stem]))  # 사용자가 고른 그림은 픽셀 그대로 쓴다
+        if a.seat: cx, cy, r = (112, 152, 44) if f.stem.startswith("castle") else (72, 106, 24); im = ground_in(im, sum(map(ord, f.stem)), lambda x: cy+r-abs(x-cx)/2-14)
         save_png(im, dst); tot += dst.stat().st_size
     print(len(fs), "files", tot//1024, "KB")

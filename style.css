@@ -89,7 +89,7 @@ input[type="range"]:disabled { opacity: .45; }
   position: fixed; inset: 0 0 auto; z-index: 30; height: calc(var(--hud-h) - 10px); padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   display: flex; align-items: center; gap: 14px; background: url("assets/ui/wood.png") 0 0 / 32px; color: var(--cream); box-shadow: inset 0 2px 0 #54404A, 0 12px 0 -10px var(--ink0);
 }
-#topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: url("assets/ui/meander.png") 0 0 / 16px 12px; border-top: 0; box-shadow: 0 2px 0 var(--ink0), 0 -2px 0 var(--ink0), 0 6px 0 rgba(42, 27, 34, .25); }
+#topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 2px; background: #8A6B45; box-shadow: 0 2px 0 var(--ink0), 0 5px 0 rgba(30, 22, 16, .28); }
 .hud-plate { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .hud-crest { width: 48px; height: 48px; display: grid; place-items: center; border: 6px solid transparent; border-image: url("assets/ui/badge_b.png") 3 fill / 6px; flex: none; }
 .hud-crest .ic24 { --c: 16; --s: 2; --sheet: url("assets/ui/icons16.png"); }
@@ -117,7 +117,7 @@ input[type="range"]:disabled { opacity: .45; }
 /* ---------- 하단 메뉴 ---------- */
 #dock {
   position: fixed; left: 50%; bottom: 0; translate: -50% 0; z-index: 30; display: flex; gap: 6px; padding: 8px 12px calc(6px + env(safe-area-inset-bottom)); max-width: 100vw;
-  background: url("assets/ui/wood.png") 0 0 / 32px; box-shadow: 0 0 0 2px var(--ink0), inset 0 4px 0 -2px #E9B949, inset 0 6px 0 -2px #6B4330;
+  background: url("assets/ui/wood.png") 0 0 / 32px; box-shadow: 0 0 0 2px var(--ink0), inset 0 2px 0 #8A6B45, inset 0 4px 0 #4A3328;
 }
 #dock button { width: 80px; height: 74px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; border-image-source: url("assets/ui/btn_dark.png"); color: var(--cream); font: 400 15px/1 var(--font-display); position: relative; }
 #dock button:active { border-image-source: url("assets/ui/btn_dark_p.png"); }
@@ -126,15 +126,15 @@ input[type="range"]:disabled { opacity: .45; }
 .on-conquest #dock { display: none; }
 
 /* ---------- 도시 지도 ---------- */
-.city-viewport { position: fixed; inset: 0; overflow: hidden; background: #7DB04B; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.city-viewport { position: fixed; inset: 0; overflow: hidden; background: #4E5334; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .city-viewport.dragging { cursor: grabbing; }
 .city-pan { --zoom: 2; --inv: calc(1 / var(--zoom)); position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.kingdom-stage { position: relative; width: 1600px; height: 900px; transform: scale(var(--zoom)); transform-origin: 0 0; }
+.kingdom-stage { position: relative; width: 1920px; height: 1080px; transform: scale(var(--zoom)); transform-origin: 0 0; }
 .kingdom-stage img { -webkit-user-drag: none; }
-.city-ground, .city-wall { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+.city-ground, .city-wall { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 .city-wall { z-index: 60; } .city-wall.front { z-index: 1000; }
 .city-layer { position: absolute; left: 0; top: 0; }
-#life-layer .unit, .squad .unit { position: absolute; left: -22px; top: -43px; pointer-events: none; }
+.squad .unit { position: absolute; left: -22px; top: -43px; pointer-events: none; }
 /* 건물 한 채: 원점은 부지 한가운데. .plot은 자리만 잡고, 누를 수 있는 곳은 .hit(건물 모양)과 .tag뿐이다.
    .plot에 z-index를 주지 않아야 그림은 앞 성벽 아래, 이름표는 성벽 위로 따로 쌓인다 */
 .plot, .monster-card { position: absolute; pointer-events: none; }
@@ -155,29 +155,34 @@ input[type="range"]:disabled { opacity: .45; }
 /* 이름표는 확대 배율을 되돌려 언제나 같은 글자 크기로 보인다 */
 .tag, .bub, .mtag, .wall-badge, .squad-tag { transform: translateX(-50%) scale(var(--inv)); transform-origin: 50% 0; z-index: 1500; white-space: nowrap; }
 .tag, .mtag { position: absolute; left: var(--ox); top: calc(var(--oy) + 21px); pointer-events: auto; cursor: pointer; }
-.tag, .wall-badge, .mline, .mstatus, .squad-tag { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 5px; font: 400 15px/1 var(--font-display); color: var(--cream); border: 4px solid transparent; border-image: url("assets/ui/plaque.png") 2 fill / 4px; }
+.tag, .wall-badge, .mline, .mstatus, .squad-tag { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px; font: 400 15px/1 var(--font-display); color: #EADFC4; --e: #221812; text-shadow: 1px 0 var(--e), -1px 0 var(--e), 0 1px var(--e), 0 -1px var(--e), 1px 1px var(--e), -1px 1px var(--e), 1px -1px var(--e), -1px -1px var(--e), 0 2px var(--e); }
+.tile-castle .bub { top: calc(var(--oy) + 38px); }
 .tile-castle .tag { top: calc(var(--oy) + 38px); }
 .tag .level, .wall-badge .level, .mlevel { font: 400 12px/1 var(--font-px); color: var(--gold-l); }
-.can-up { display: inline-flex; margin: -6px -2px 0 0; animation: nudge 1s steps(2) infinite; }
-@keyframes nudge { 50% { translate: 0 -2px; } }
+.can-up { width: 9px; height: 7px; background: #E2B65A; clip-path: polygon(44% 0, 56% 0, 56% 28%, 78% 28%, 78% 57%, 100% 57%, 100% 100%, 0 100%, 0 57%, 22% 57%, 22% 28%, 44% 28%); filter: drop-shadow(1px 0 0 #221812) drop-shadow(-1px 0 0 #221812) drop-shadow(0 1px 0 #221812) drop-shadow(0 -1px 0 #221812); }
 .tag .rate { position: absolute; left: 50%; top: 100%; translate: -50% 2px; padding: 5px 8px; font: 400 12px/1.3 var(--font-px); background: var(--ink0); color: #CFF0B4; display: none; }
 .plot:hover .rate, .plot:focus-within .rate { display: block; }
 .build-cost { display: inline-flex; align-items: center; gap: 2px; font: 400 12px/1 var(--font-px); color: var(--gold-l); }
 .tile-empty .tag { top: calc(var(--oy) - 10px); opacity: .92; }
 .tile-empty .tag::before { content: ""; width: 12px; height: 12px; background: linear-gradient(#8FD36A, #8FD36A) 50% / 4px 12px no-repeat, linear-gradient(#8FD36A, #8FD36A) 50% / 12px 4px no-repeat; }
-.bub { position: absolute; left: var(--ox); top: 0; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; min-width: 92px; padding: 1px 4px 3px; font: 400 12px/1 var(--font-px); color: var(--ink0); border: 6px solid transparent; border-image: url("assets/ui/card.png") 3 fill / 6px; filter: drop-shadow(0 2px 0 var(--ink0)) drop-shadow(0 -2px 0 var(--ink0)) drop-shadow(2px 0 0 var(--ink0)) drop-shadow(-2px 0 0 var(--ink0)); pointer-events: none; }
+/* 증축·훈련 진행: 이름표 바로 아래(위에 두면 뒤 건물의 이름을 가린다) */
+.bub { position: absolute; left: var(--ox); top: calc(var(--oy) + 21px); transform: translateX(-50%) scale(var(--inv)) translateY(23px); transform-origin: 50% 0; width: 74px; font: 400 12px/1 var(--font-px); color: #EADFC4; text-shadow: 1px 0 #221812, -1px 0 #221812, 0 1px #221812, 0 -1px #221812, 1px 1px #221812, -1px -1px #221812; pointer-events: none; }
 .bub:empty { display: none; }
 .bub-row { display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 4px; }
-.plot.upgrading .icon img, .plot.training .icon img { animation: work 1s steps(2) infinite; }
-@keyframes work { 50% { filter: brightness(1.12); } }
+/* 증축 중: 비계가 둘러서고 먼지가 인다. 일꾼은 citylife.js가 보낸다 */
+.site { position: absolute; left: var(--ox); top: var(--oy); z-index: calc(var(--z) + 1); }
+.site .spr { position: absolute; margin: 0; left: -72px; top: -106px; } .site .spr-c { left: -112px; top: -152px; }
+.fx-dust { position: absolute; left: -30px; top: 2px; width: 22px; height: 12px; opacity: 0; background: radial-gradient(closest-side, #A08C6A, transparent); animation: dust 2.6s steps(9) infinite; }
+.fx-dust + .fx-dust { left: 14px; top: 8px; animation-delay: -1.2s; } .tile-castle .fx-dust { left: -56px; top: 18px; } .tile-castle .fx-dust + .fx-dust { left: 26px; top: 26px; }
+@keyframes dust { 0% { opacity: 0; scale: .4; } 25% { opacity: .55; } 100% { opacity: 0; scale: 1.7; translate: 6px -13px; } }
 /* 생산 중인 건물에서 자원 아이콘이 가끔 떠오른다 */
 .plot.working::after { content: ""; position: absolute; left: calc(var(--ox) - 8px); top: calc(var(--oy) - 66px); width: 16px; height: 16px; z-index: 1200; opacity: 0; background: url("assets/ui/icons16.png") calc(var(--i) * -16px) 0; animation: yield 5s linear infinite; animation-delay: calc(var(--z) * -37ms); }
 .plot.res-food { --i: 19; } .plot.res-wood { --i: 63; } .plot.res-stone { --i: 52; } .plot.res-gold { --i: 21; }
 @keyframes yield { 0%, 78% { opacity: 0; translate: 0 8px; } 80%, 94% { opacity: 1; } 100% { opacity: 0; translate: 0 -12px; } }
 .plot.just-built .icon img { animation: build-pop .7s steps(8); } .plot.just-upgraded .icon img { animation: upgrade-flash .9s steps(6); }
 @keyframes build-pop { 0% { scale: .4; } 60% { scale: 1.12; } 100% { scale: 1; } }
-@keyframes upgrade-flash { 0%, 100% { filter: none; } 20%, 60% { filter: brightness(1.7) sepia(.5) saturate(2); } 40% { filter: brightness(1.2); } }
-.wall-frame { position: absolute; left: 548px; top: 582px; }
+@keyframes upgrade-flash { 0%, 100% { filter: none; } 20%, 60% { filter: brightness(1.28) sepia(.22); } 40% { filter: brightness(1.1); } }
+.wall-frame { position: absolute; left: 660px; top: 698px; } /* 성문: cityPx(0, -25) */
 .wall-frame::before { content: ""; position: absolute; left: -52px; top: -56px; width: 104px; height: 74px; z-index: 1300; cursor: pointer; }
 .wall-badge { position: absolute; left: 14px; top: 24px; cursor: pointer; }
 .wall-frame.unbuilt .wall-badge { opacity: .95; }
@@ -200,7 +205,32 @@ input[type="range"]:disabled { opacity: .45; }
 .battle-clash { position: absolute; left: -12px; top: -64px; animation: clash .5s steps(2) infinite; }
 @keyframes clash { 50% { scale: 1.25; rotate: 12deg; } }
 .squad { position: absolute; left: 0; top: 0; z-index: 1200; transition: translate 1s linear; pointer-events: none; }
-.squad .unit { transition: translate .4s linear; }
+.squad .folk { transition: translate .4s linear; animation: folk-walk .56s steps(4) infinite; } .squad .folk.bk { background-position-y: -46px; } .squad .folk:nth-child(2n) { animation-delay: -.3s; }
+@keyframes folk-walk { to { background-position-x: -176px; } }
+
+/* ---------- 거리의 사람들(citylife.js) ---------- */
+.prop { position: absolute; pointer-events: none; }
+.folk { position: absolute; left: -22px; top: -37px; width: 44px; height: 46px; background: 0 0 / 176px auto no-repeat; pointer-events: none; transform-origin: 22px 37px; image-rendering: pixelated; }
+.folk.mir { scale: -1 1; } .folk.gone { visibility: hidden; }
+.k-worker { background-image: url("assets/folk/worker.png"); } .k-mason { background-image: url("assets/folk/mason.png"); } .k-farmer { background-image: url("assets/folk/farmer.png"); } .k-lady { background-image: url("assets/folk/lady.png"); }
+.k-maid { background-image: url("assets/folk/maid.png"); } .k-scholar { background-image: url("assets/folk/scholar.png"); } .k-soldier { background-image: url("assets/folk/soldier.png"); }
+/* 부름을 들으면 머리 위에 느낌표 */
+.folk.call::after { content: ""; position: absolute; left: 21px; top: 6px; width: 2px; height: 5px; background: #F0DDA8; box-shadow: 0 7px 0 #F0DDA8, 0 0 0 1px #3A2A20, 0 7px 0 1px #3A2A20; animation: call .9s steps(6) forwards; }
+@keyframes call { 0% { translate: 0 4px; } 30% { translate: 0 -2px; } 80% { opacity: 1; } 100% { opacity: 0; translate: 0 -2px; } }
+/* 일할 때 튀는 조각: 가운데 점과 양옆 점 */
+.fx { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.fx::before, .fx::after { content: ""; position: absolute; width: 1px; height: 1px; background: var(--k); }
+.fx::before { box-shadow: 2px -1px 0 var(--k), -2px 0 0 var(--k2); animation: chip-l .5s steps(6) forwards; } .fx::after { box-shadow: 1px -2px 0 var(--k2), 3px 0 0 var(--k); animation: chip-r .5s steps(6) forwards; }
+.fx.spark { --k: #F2D98C; --k2: #D98E45; } .fx.chip { --k: #B08A58; --k2: #7E5F3C; } .fx.stone { --k: #C2B8A2; --k2: #8E8472; } .fx.soil { --k: #6E5238; --k2: #8C6C48; } .fx.dust { --k: #A8926E; --k2: #8E7A5A; }
+@keyframes chip-l { 40% { translate: -4px -7px; opacity: 1; } 100% { translate: -7px 3px; opacity: 0; } } @keyframes chip-r { 40% { translate: 4px -8px; opacity: 1; } 100% { translate: 8px 3px; opacity: 0; } }
+/* 완공: 먼지가 둥글게 퍼지고 꽃잎이 흩날린다 */
+.fx.burst::before { left: -60px; top: -26px; width: 120px; height: 60px; border-radius: 50%; box-shadow: none; background: radial-gradient(closest-side, transparent 38%, rgba(196, 176, 134, .75) 70%, transparent); animation: ring 1s steps(12) forwards; }
+.fx.burst::after { left: -52px; top: -72px; width: 104px; height: 104px; box-shadow: none; background: radial-gradient(closest-side, rgba(255, 226, 150, .5), transparent); animation: glow 1.3s steps(14) forwards; }
+.fx.burst.big { scale: 1.6; }
+@keyframes ring { 0% { scale: .3; opacity: 0; } 20% { opacity: 1; } 100% { scale: 1.35; opacity: 0; } } @keyframes glow { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+.fx.petal::before { width: 2px; height: 2px; box-shadow: 7px -5px 0 -0.5px var(--k), -6px 3px 0 var(--k2); animation: petal 1.3s steps(16) forwards; } .fx.petal::after { display: none; }
+.petal.p0 { --k: #C9AE68; --k2: #A85C48; } .petal.p1 { --k: #B9685A; --k2: #D8C9A0; } .petal.p2 { --k: #D8C9A0; --k2: #7F8C50; } .petal.p3 { --k: #8A9656; --k2: #C9AE68; }
+@keyframes petal { 0% { translate: 0 0; opacity: 0; } 15% { opacity: 1; } 50% { translate: 7px -16px; } 100% { translate: -5px 14px; opacity: 0; } }
 .squad-tag { position: absolute; left: 0; top: -46px; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; font: 400 12px/1 var(--font-px); height: 22px; }
 
 .map-tools { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; z-index: 20; cursor: default; }
@@ -209,13 +239,12 @@ input[type="range"]:disabled { opacity: .45; }
 @media (max-width: 760px), (max-height: 480px) {
   .tag, .wall-badge, .mline { font: 400 12px/1 var(--font-px); height: 22px; gap: 4px; } .mline + .mline { height: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .unit, .can-up { animation: none !important; } .squad { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .plot *, .plot::after, .monster-card *, .unit, .squad .folk, .can-up, .fx::before, .fx::after { animation: none !important; } .squad { transition: none; } .fx, .fx-dust { display: none; } }
 
 /* ---------- 상단바·하단 메뉴: 좁은 화면 ---------- */
 @media (max-width: 1120px) and (min-width: 761px) { .resources .res { min-width: 104px; } .res .cap { display: none; } .hud-stats { gap: 6px; } #topbar { gap: 8px; } }
 @media (max-width: 760px) {
   #topbar { flex-wrap: wrap; align-content: center; gap: 6px 8px; padding: 0 8px; }
-  #topbar::after { height: 6px; background-size: 8px 6px; }
   .hud-plate { flex: 1; } .hud-crest { width: 40px; height: 40px; } .hud-name { font: 400 12px/1.2 var(--font-px); } .account-badge { max-width: 84px; }
   .hud-tools { gap: 4px; } .hud-tools .btn-icon { width: 40px; height: 40px; }
   .resources { order: 3; width: 100%; gap: 4px; margin: 0; } .resources .res { flex: 1; min-width: 0; height: 36px; padding: 0 2px 0 0; gap: 2px; }
@@ -226,7 +255,7 @@ input[type="range"]:disabled { opacity: .45; }
   .map-tools { bottom: calc(var(--dock-h) + 12px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 480px) {
-  #topbar { flex-wrap: nowrap; } #topbar::after { height: 6px; background-size: 8px 6px; }
+  #topbar { flex-wrap: nowrap; }
   .hud-crest, .res .cap, .resources .rate { display: none; } .resources { order: 0; width: auto; } .resources .res { height: 34px; min-width: 76px; } .hud-tools .btn-icon { width: 36px; height: 36px; border-width: 6px; } .hud-tools .ic24, .resources .ic24 { --s: 1; }
   .hud-name { font: 400 12px/1.2 var(--font-px); } .account-badge { max-width: 90px; }
   #dock { width: auto; gap: 2px; padding: 3px 6px; } #dock button { width: 62px; height: 46px; flex: none; font: 400 12px/1 var(--font-px); border-width: 6px 4px; } #dock .ic24 { --c: 16; --s: 1; --sheet: url("assets/ui/icons16.png"); margin-top: 0; }
@@ -248,7 +277,7 @@ input[type="range"]:disabled { opacity: .45; }
 .modal-section h2 { margin-right: 0; font-size: 24px; } .modal-section h2::after { margin-right: 0; }
 .modal-icon { display: block; flex-basis: 100%; }
 .modal-icon .spr { margin-left: auto; margin-right: auto; }
-.modal-section .modal-icon { margin: -4px -4px 4px; padding: 6px 0; background: linear-gradient(#9CCB66, #82B54E); box-shadow: inset 0 0 0 2px var(--ink0), inset 0 0 0 4px #6A9C41; overflow: hidden; }
+.modal-section .modal-icon { margin: -4px -4px 4px; padding: 6px 0; background: radial-gradient(ellipse 62% 58% at 50% 62%, #6A5C42, #565A3A 78%); box-shadow: inset 0 0 0 2px var(--ink0), inset 0 0 0 4px #474A30; overflow: hidden; }
 .modal-cols { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; } .modal-cols > .col { flex: 1 1 280px; min-width: 0; } .modal-cols > .col.narrow { flex: 0 1 260px; }
 .modal-cols-3 > .modal-section { flex: 1 1 300px; min-width: 0; }
 .modal-section, .hero-row, .assigned-hero-row, .type-choice, .research-item, .req-list, .troop-type-row, .training-status, .troop-comp-card, .army-slot, .army-power-bar, .engage-comp-row, .saved-comp-banner, .help-row, .raid-row, .raid-inventory, .inv-item, .quest-row, .mail-row, .lb-row, .odds-row, .hero-card, .codex-cell, #codex-detail, .conquest-mission-row, .compare-line {

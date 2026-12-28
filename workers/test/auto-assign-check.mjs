@@ -61,7 +61,9 @@ async function main() {
   await page.waitForSelector("#city-viewport:not([hidden])", { timeout: 10000 });
 
   // 1) 영웅 자동 배치
+  await page.click("#btn-heroes"); // 자동 배치 버튼은 영웅 창 안에 있다
   await page.click("#btn-auto-assign");
+  await page.click("#modal-heroes [data-close]");
   await page.waitForTimeout(300);
   const localState1 = await page.evaluate(() => JSON.parse(localStorage.getItem("olympusSngSave_v5")));
   console.log("벌목장(plot1) heroIds:", localState1.tiles.plot1.heroIds, "(기대: [2])");

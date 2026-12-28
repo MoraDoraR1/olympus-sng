@@ -10,6 +10,21 @@
 | rigged-horse | OpenGameArt | 켄타우로스 말 몸 |
 | crab | OpenGameArt | 카르키노스의 몸통과 다리(집게는 직접 모델링) |
 
+## 건물·지형·소품의 질감
+
+`real.py`·`city.py`가 읽는 질감 사진은 전부 Poly Haven(CC0)의 1k 디퓨즈다. 저장소에는 넣지 않으며, `<이름>.jpg`로 한 폴더에 받아 `TEX` 환경 변수로 알려 준다.
+
+| 쓰는 곳 | 이름 |
+|---|---|
+| 돌벽·석재·바위 | white_sandstone_blocks_02, old_stone_wall, rustic_stone_wall, rock_face_03 |
+| 회벽·흙벽 | worn_plaster_wall, damaged_plaster, brown_mud_dry |
+| 목재·이엉 | rough_wood, weathered_planks, bark_brown_02, thatch_roof_angled |
+| 땅 | leafy_grass, sparse_grass, withered_grass, dirt_floor, farm_soil, cobblestone_floor_08 |
+
+건물·나무·사람의 모양은 모두 스크립트로 직접 모델링했다.
+
+## 그 밖
+
 뱀 몸·날개·머리카락·털·옷·무기와 히드라·카오스는 `monsters.py`에서 직접 모델링했다.
 
 이용 조건이 분명하지 않은 자료(threedscans.com 등)와 CC-BY 팩은 쓰지 않는다.

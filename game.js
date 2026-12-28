@@ -102,44 +102,38 @@
   };
 
   // ---------- 도시 배치(등각 지도) ----------
-  // 지형·성벽 그림(assets/board/*.png)은 tools/art/city.py가 만들며, 아래 좌표는 그 스크립트의
-  // CX·CY·CELL·LAIR 값과 반드시 같아야 한다(design/VISUAL_OVERHAUL.md "도시 배치" 참고).
-  // cell: [i, j]는 CELL 값의 번호 — i는 화면 오른쪽 아래, j는 오른쪽 위로 갈수록 커진다.
-  const CITY_W = 1600, CITY_H = 900, CITY_CX = 800, CITY_CY = 456;
-  const CITY_CELL = [-16.2, -8.8, 0, 8.8, 16.2];
+  // 지형·성벽 그림(assets/board/*.png)과 좌표(data/city.js)는 tools/art/city.py가 함께 만든다.
+  // 배치를 바꾸려면 그 스크립트의 PLOTS·STREETS를 고치고 다시 돌린다(design/VISUAL_OVERHAUL.md "도시 배치").
+  const CITY_MAP = window.CITY_MAP;
+  const CITY_W = CITY_MAP.w, CITY_H = CITY_MAP.h, CITY_CX = CITY_MAP.cx, CITY_CY = CITY_MAP.cy;
   const TILE_LAYOUT = [
-    { id: "castle", type: "성", cell: [2, 2] },
-    { id: "tavern", type: "여관", cell: [1, 1] },
-    { id: "storage", type: "자원보호소", cell: [3, 2] },
-    { id: "academy", type: "아카데미", cell: [3, 3] },
-    { id: "defense", type: "방어탑", cell: [0, 0] },
-    { id: "watch", type: "감시탑", cell: [4, 4] },
-    { id: "plot1", type: null, cell: [3, 1] },
-    { id: "plot2", type: null, cell: [1, 0] },
-    { id: "plot3", type: null, cell: [0, 1] },
-    { id: "plot4", type: null, cell: [3, 0] },
-    { id: "plot5", type: null, cell: [4, 1] },
-    { id: "plot6", type: null, cell: [0, 2] },
-    { id: "plot7", type: null, cell: [4, 2] },
-    { id: "plot8", type: null, cell: [4, 0] },
-    { id: "plot9", type: null, cell: [0, 3] },
-    { id: "plot10", type: null, cell: [1, 4] },
-    { id: "plot11", type: null, cell: [4, 3] },
-    { id: "plot12", type: null, cell: [2, 4] },
-    { id: "plot13", type: null, cell: [3, 4] },
-    { id: "plot14", type: null, cell: [0, 4] },
+    { id: "castle", type: "성" },
+    { id: "tavern", type: "여관" },
+    { id: "storage", type: "자원보호소" },
+    { id: "academy", type: "아카데미" },
+    { id: "defense", type: "방어탑" },
+    { id: "watch", type: "감시탑" },
+    { id: "plot1", type: null },
+    { id: "plot2", type: null },
+    { id: "plot3", type: null },
+    { id: "plot4", type: null },
+    { id: "plot5", type: null },
+    { id: "plot6", type: null },
+    { id: "plot7", type: null },
+    { id: "plot8", type: null },
+    { id: "plot9", type: null },
+    { id: "plot10", type: null },
+    { id: "plot11", type: null },
+    { id: "plot12", type: null },
+    { id: "plot13", type: null },
+    { id: "plot14", type: null },
   ];
   // 월드 좌표(건물 한 칸 = 4유닛) → 지도 그림의 원본 픽셀 좌표
   const cityPx = (x, y) => [CITY_CX + 12 * (x + y), CITY_CY + 6 * (x - y)];
   const cityDepth = (x, y) => 500 + Math.round((x - y) * 10); // 앞에 있는 것이 위에 그려지도록 하는 z-index
   // 야생 몬스터 자리(0~3 왼쪽, 4~7 오른쪽)와 성문에서 그 자리까지 이어진 길
-  const LAIR_PX = [[-452, -172], [-300, -262], [-452, 176], [-296, 266], [452, -172], [300, -262], [452, 176], [296, 266]].map(([a, b]) => [CITY_CX + a, CITY_CY + b]);
-  const LAIR_PATHS = (() => {
-    const gate = cityPx(0, -22), a = cityPx(0, -30), b = cityPx(0, -27), L = LAIR_PX;
-    const south = [gate, b, L[3], [680, 762], [890, 740], L[7]];
-    return [[gate, a, L[2], L[0]], [gate, a, L[2], L[0], L[1]], [gate, a, L[2]], [gate, b, L[3]], [...south, L[6], L[4]], [...south, L[6], L[4], L[5]], [...south, L[6]], south];
-  })();
-  const ROAD_OUT = [cityPx(0, -22), cityPx(0, -52)]; // 성 침략 부대는 큰길을 따라 지도 밖으로 나간다
+  const LAIR_PX = CITY_MAP.lairs, LAIR_PATHS = CITY_MAP.lairPaths;
+  const ROAD_OUT = CITY_MAP.roadOut; // 성 침략 부대는 큰길을 따라 지도 밖으로 나간다
 
   // ---------- 병영 병사 종류 (그리스 신화 테마, 훈련 대기열) ----------
   // 병종별 자원 대비 전투력 효율(공격+방어+체력 합 ÷ 총 자원비용)이 등급이
@@ -1507,6 +1501,7 @@
     renderTavernCards();
     renderTopbar();
     playRecruitReveal(hero, originRect);
+    CityLife.visit("tavern", 9000, 4);
     save();
   }
   // 별 등급은 뽑힌 즉시 고정. 대신 중복 조각으로 같은 영웅을 "강화"(0~10강)해 스탯/효과를 올린다.
@@ -1553,6 +1548,7 @@
     closeModal("modal-building");
     flashJustBuilt(tileId);
     renderBoard();
+    CityLife.celebrate(tileId);
     renderTopbar();
     renderWallFrame();
     save();
@@ -1571,6 +1567,7 @@
     closeModal("modal-building");
     flashJustBuilt(tileId);
     renderBoard();
+    CityLife.celebrate(tileId);
     renderTopbar();
     save();
   }
@@ -1630,6 +1627,7 @@
     toast(`⬆️ ${tile.type} 레벨 ${tile.level}!`);
     logEvent(`⬆️ ${withSubjectParticle(tile.type)} ${tile.level}레벨 달성!`, "levelup");
     flashJustUpgraded(tileId);
+    CityLife.celebrate(tileId);
     renderWallFrame();
   }
   // 영웅이 현재 배치된 곳(부대 또는 건물)을 사람이 읽을 수 있는 이름으로 돌려준다(없으면 null).
@@ -1713,6 +1711,7 @@
     toast(`🪖 ${type.name} ${count}명 훈련 시작`);
     openBuildingModal(tileId);
     renderBoard();
+    CityLife.visit(tileId, Math.min(seconds * 1000, 20000), 4);
     renderTopbar();
     save();
   }
@@ -1855,6 +1854,7 @@
     } else {
       const marchTime = kind === "castle" ? 8 + enemy.level : 5 + Math.round(enemy.level / 3) + (enemy.elite ? 5 : 0);
       army.mission = { kind, targetId, comp, phase: "march", timeLeft: marchTime, marchTime };
+      CityLife.muster();
       toast(`🪖 부대 ${squadIdx + 1} 출정! → ${enemy.name}(Lv.${enemy.level})`);
     }
     renderMonsterArea();
@@ -2109,7 +2109,7 @@
     badge.title = wall.built ? `수성 방어력 +${wallScore()}` : "";
   }
 
-  const UP_MARK = `<span class="can-up" title="지금 레벨업할 수 있습니다">⬆️</span>`;
+  const UP_MARK = `<span class="can-up" title="지금 레벨업할 수 있습니다"></span>`;
   function canLevelUpNow(tileId) {
     const tile = state.tiles[tileId];
     return tile.built && !tile.upgrading && tile.level < MAX_LEVEL && !levelUpMissing(tileId).length;
@@ -2117,15 +2117,16 @@
   const plotEls = {};
   function createPlot(def) {
     const el = document.createElement("div");
-    const [x, y] = def.cell.map((i) => CITY_CELL[i]);
+    const [x, y] = CITY_MAP.plots[def.id];
     const [left, top] = cityPx(x, y);
     el.dataset.tile = def.id;
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     el.style.setProperty("--z", cityDepth(x, y));
-    el.innerHTML = `<div class="hit" role="button" tabindex="0"></div><div class="icon"></div><div class="tag"></div><div class="bub"></div>`;
+    el.innerHTML = `<div class="hit" role="button" tabindex="0"></div><div class="icon"></div><div class="site"></div><div class="tag"></div><div class="bub"></div>`;
     const open = () => {
       const tile = state.tiles[def.id];
+      if (tile.built) CityLife.visit(def.id); // 누른 건물로 어울리는 사람들이 모여든다
       if (!tile.type) openPlotChooserModal(def.id);
       else if (!tile.built) openBuildModal(def.id);
       else if (BUILDING_TYPES[tile.type].isTavern) openTavernModal();
@@ -2134,7 +2135,7 @@
     el.addEventListener("click", open);
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     document.getElementById("board").appendChild(el);
-    return (plotEls[def.id] = { el, hit: el.children[0], icon: el.children[1], tag: el.children[2], bub: el.children[3] });
+    return (plotEls[def.id] = { el, hit: el.children[0], icon: el.children[1], site: el.children[2], tag: el.children[3], bub: el.children[4] });
   }
   function renderBoard() {
     TILE_LAYOUT.forEach((def) => {
@@ -2145,6 +2146,7 @@
         setHTML(view.icon, `<img class="spr spr-b" src="assets/buildings/empty.png" alt="빈 부지" />`);
         setHTML(view.tag, `<span class="name">건설</span>`);
         setHTML(view.bub, "");
+        setHTML(view.site, "");
         view.hit.setAttribute("aria-label", "빈 부지 — 건설");
         return;
       }
@@ -2154,6 +2156,7 @@
       setClass(view.el, "plot" + (tile.built ? "" : " unbuilt") + (def.id === "castle" ? " tile-castle" : "") + (training ? " training" : "") + (tile.upgrading ? " upgrading" : "")
         + (tile.built && res ? ` working res-${res}` : "") + (justBuiltTileId === def.id ? " just-built" : "") + (justUpgradedTileId === def.id ? " just-upgraded" : ""));
       setHTML(view.icon, buildingIconHTML(tile.type, tile.level));
+      setHTML(view.site, tile.upgrading ? `<img class="spr ${def.id === "castle" ? "spr-c" : "spr-b"}" src="assets/board/prop_scaffold${def.id === "castle" ? "_c" : ""}.png" alt="" /><i class="fx-dust"></i><i class="fx-dust"></i>` : "");
       const rate = tile.built ? productionLineForLevel(def.id, tile.level) : "";
       setHTML(view.tag, tile.built
         ? `<span class="level">Lv.${tile.level}</span><span class="name">${tile.type}</span>${canLevelUpNow(def.id) ? UP_MARK : ""}${rate ? `<span class="rate">${rate}</span>` : ""}`
@@ -2165,42 +2168,34 @@
   }
 
   // ---------- 거리의 시민(장식) ----------
-  // 큰길을 따라 도는 산책로를 정해두고, 성 레벨이 오를수록 사람이 늘어난다. 게임 상태에는 영향이 없다.
-  const WALKS = [
-    ["farmer", [[-5, -5], [-5, 5], [5, 5], [5, -5]]], ["lady", [[5, -5], [5, -12.5], [12.5, -12.5], [12.5, -5]]],
-    ["cat", [[-1.8, -11.4], [2.2, -11.6], [2.6, -6.4], [-2.4, -6]]], ["noble", [[0, -5], [0, -19], [0.8, -19], [0.8, -5]]],
-    ["farmer", [[-12.5, -5], [-5, -5], [-5, -12.5], [-12.5, -12.5]]], ["lady", [[-5, 5], [-12.5, 5], [-12.5, 12.5], [-5, 12.5]]],
-    ["noble", [[5, 5], [5, 12.5], [12.5, 12.5], [12.5, 5]]], ["farmer", [[12.5, -5], [5, -5], [5, 5], [12.5, 5]]],
-    ["hoplite", [[-12.5, 12.5], [12.5, 12.5], [12.5, -12.5], [-12.5, -12.5]]], ["lady", [[-5, 12.5], [5, 12.5], [5, 5], [-5, 5]]],
-    ["hoplite", [[12.5, -12.5], [-12.5, -12.5], [-12.5, 12.5], [12.5, 12.5]]], ["farmer", [[-12.5, 5], [-12.5, -5], [-5, -5], [-5, 5]]],
-  ];
-  const walkers = [];
+  // 사람들의 움직임은 citylife.js가 맡는다. 여기서는 지금 도시의 모습(건물·등급·증축·훈련)만 알려 준다.
+  function placeProps() {
+    const layer = document.getElementById("life-layer");
+    CITY_MAP.props.forEach(([name, x, y, w, h]) => {
+      const el = document.createElement("img"), [px, py] = cityPx(x, y);
+      el.src = `assets/board/prop_${name}.png`;
+      el.alt = "";
+      el.className = "prop";
+      el.style.cssText = `left:${Math.round(px - Math.floor(w / 2))}px;top:${Math.round(py - Math.round(h * 0.72))}px;z-index:${cityDepth(x, y)}`;
+      layer.appendChild(el);
+    });
+    CityLife.init(layer);
+  }
+  let cityPlaced = false;
+  function updateCityLife() {
+    if (!cityPlaced) { cityPlaced = true; placeProps(); }
+    const list = TILE_LAYOUT.filter((def) => state.tiles[def.id].built).map((def) => {
+      const tile = state.tiles[def.id];
+      return { id: def.id, type: tile.type, tier: spriteTier(tile.level), busy: !!tile.upgrading, training: !!tile.training, goods: ["농장", "벌목장", "채석장"].includes(tile.type) };
+    });
+    if (state.tiles.wall.built) list.push({ id: "wall", type: "성벽", tier: 1, busy: !!state.tiles.wall.upgrading });
+    CityLife.sync(list, state.tiles.castle.level);
+  }
   const calmMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   // 화면 이동 방향에 맞는 걷기 그림: 아래로 가면 앞모습, 위로 가면 뒷모습, 좌우는 뒤집어 쓴다
   function faceUnit(el, dx, dy) {
     el.classList.toggle("bk", dy < 0);
     el.classList.toggle("mir", dy < 0 ? dx < 0 : dx > 0);
-  }
-  function startWalker([kind, route], order) {
-    const el = document.createElement("i");
-    el.className = `unit u-${kind}`;
-    document.getElementById("life-layer").appendChild(el);
-    let k = order % route.length;
-    const step = () => {
-      const a = route[k], b = route[(k = (k + 1) % route.length)];
-      const [ax, ay] = cityPx(...a), [bx, by] = cityPx(...b);
-      faceUnit(el, bx - ax, by - ay);
-      el.style.zIndex = cityDepth(Math.max(a[0], b[0]), Math.min(a[1], b[1]));
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      el.animate([{ translate: `${ax}px ${ay}px` }, { translate: `${bx}px ${by}px` }], { duration: (len * 1000) / (kind === "cat" ? 1.1 : 1.35 + (order % 3) * 0.15), fill: "forwards" }).onfinish = step;
-    };
-    step();
-    return el;
-  }
-  function updateCityLife() {
-    if (calmMotion.matches) return;
-    const want = Math.min(WALKS.length, 3 + Math.floor(state.tiles.castle.level / 2));
-    while (walkers.length < want) walkers.push(startWalker(WALKS[walkers.length], walkers.length));
   }
 
   function openPlotChooserModal(tileId) {
@@ -2614,13 +2609,14 @@
       if (!el) {
         el = marchEls[idx] = document.createElement("div");
         el.className = "squad";
-        el.innerHTML = `<i class="unit u-hoplite"></i><i class="unit u-hoplite"></i><i class="unit u-hoplite"></i><span class="squad-tag"></span>`;
+        el.innerHTML = `${`<i class="folk k-soldier"></i>`.repeat(7)}<span class="squad-tag"></span>`;
         layer.appendChild(el);
       }
       const n = Math.hypot(at.dx, at.dy) || 1;
-      [...el.querySelectorAll(".unit")].forEach((u, i) => {
+      [...el.querySelectorAll(".folk")].forEach((u, i) => { // 두 줄로 행군한다
         faceUnit(u, at.dx, at.dy);
-        u.style.translate = `${((-at.dx / n) * 15 * i).toFixed(1)}px ${((-at.dy / n) * 15 * i).toFixed(1)}px`;
+        const back = 11 * Math.floor(i / 2) + (i % 2) * 5, side = i % 2 ? 5 : -5;
+        u.style.translate = `${((-at.dx / n) * back - (at.dy / n) * side).toFixed(1)}px ${((-at.dy / n) * back + (at.dx / n) * side * 0.6).toFixed(1)}px`;
       });
       el.style.translate = `${at.x.toFixed(1)}px ${at.y.toFixed(1)}px`;
       setHTML(el.lastElementChild, `부대${idx + 1} ${formatTimer(m.timeLeft)}`);

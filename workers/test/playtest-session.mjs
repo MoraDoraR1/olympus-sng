@@ -72,7 +72,9 @@ async function main() {
   await dumpState("훈련 완료 후");
 
   // 5) 자동 배치 / 자동 편성 사용
+  await page.click("#btn-heroes"); // 자동 배치 버튼은 영웅 창 안에 있다
   await page.click("#btn-auto-assign");
+  await page.click("#modal-heroes [data-close]");
   await page.waitForTimeout(300);
   await page.click("#btn-army");
   await page.waitForSelector("#modal-army:not([hidden])", { timeout: 5000 });

@@ -1,85 +1,170 @@
-"""도시 지형(ground.png)과 성벽 4단계(wall_{0..3}_{back,front}.png)를 조립한다.
-python3 city.py <출력 폴더>   — decor/walls 렌더가 out/ 에 있어야 한다.
-좌표계: 월드 (x, y) → 화면 (CX + 12(x+y), CY + 6(x-y)). 건물 칸 중심은 CELL 값의 조합."""
-import sys, json, math, random, numpy as np
+"""도시 배치·도로망·지형(ground.png)·성벽(wall_{0..3}_{back,front}.png)을 만들고, 게임이 읽는 좌표를 data/city.js로 내보낸다.
+python3 city.py <assets/board> [ground|walls|data ...]   — out/d2(소품)·out/w2(성벽) 렌더와 TEX 폴더(질감 사진)가 있어야 한다.
+좌표계: 월드 (x, y) → 화면 (CX + 12(x+y), CY + 6(x-y)). 배치를 바꾸려면 아래 PLOTS·STREETS만 고치고 다시 돌린다."""
+import sys, os, json, math, random, numpy as np
 from PIL import Image
 from pathlib import Path
-from pixelize import shrink, finish, load_palette, OUT, SHADOW, INK
-W, H, CX, CY = 1600, 900, 800, 456
-CELL = [-16.2, -8.8, 0, 8.8, 16.2]; LANES = [-12.5, -4.95, 4.95, 12.5]; WALL = 21; LOT = 2.95  # 건물 발판은 반폭 2, 마당은 반폭 LOT
-FREE = {(2, 2), (2, 1), (2, 0), (1, 2), (1, 3), (2, 3)}  # 건물이 들어가지 않는 칸(성·광장·성문길·숲)
-PAL = load_palette("world")
+import pixelize
+from pixelize import shrink, finish, build_palette, OUT, SHADOW, INK, blur
+pixelize.SOFT = 1.3
+W, H, CX, CY, WALL = 1920, 1080, 960, 548, 25
+TEX = Path(os.environ.get("TEX", OUT/"tex")); ROOT = Path(__file__).resolve().parents[2]
 def px(x, y): return CX+12*(x+y), CY+6*(x-y)
-YY, XX = np.mgrid[0:H, 0:W]; U, V = (XX+.5-CX)/12, (YY+.5-CY)/6; X, Y = (U+V)/2, (U-V)/2  # 각 픽셀의 월드 좌표
-def vnoise(scale, seed):
-    r = np.random.default_rng(seed); gx, gy = XX/scale, YY*2/scale; ix, iy = gx.astype(int), gy.astype(int); fx, fy = gx-ix, gy-iy; fx, fy = fx*fx*(3-2*fx), fy*fy*(3-2*fy)
-    g = r.random((iy.max()+2, ix.max()+2)); return (g[iy, ix]*(1-fx)+g[iy, ix+1]*fx)*(1-fy)+(g[iy+1, ix]*(1-fx)+g[iy+1, ix+1]*fx)*fy
-def fbm(s, seed): return (vnoise(s, seed)*4+vnoise(s/2, seed+1)*2+vnoise(s/4, seed+2))/7
-RND = np.random.default_rng(11).random((H, W)); CHK = ((XX//1+YY//1) % 2 == 0)
-C = {k: np.array([int(v[i:i+2], 16) for i in (1, 3, 5)]) for k, v in dict(g0="#8CBF57", g1="#7DB04B", g2="#9ECB66", g3="#6A9C41", l0="#9BCB62", l1="#8DBF56", l2="#B0D878", sand="#E8D3A0", sand2="#D6BB84", sand3="#F3E3B8", edge="#A98A58", cob="#CFC4B0", cob2="#B3A792", cob3="#E3DAC8", w0="#3FA3C4", w1="#5BBAD4", w2="#2F87AE", w3="#C9F0F2", dirt="#C79A66", dirt2="#AC8052", foam="#F2FCFA").items()}
-G = np.zeros((H, W, 3), int); inside = np.maximum(abs(X), abs(Y)) < WALL; far = np.maximum(abs(X), abs(Y))-WALL
-# 잔디: 바깥은 짙은 들판, 성벽 안은 손질된 밝은 잔디
-n = fbm(170, 3); n2 = fbm(60, 9); G[:] = C["g0"]; m = n+.12*(n2-.5); G[m > .56] = C["g2"]; G[(m > .53) & (m <= .56) & CHK] = C["g2"]; G[m < .44] = C["g1"]; G[(m < .47) & (m >= .44) & CHK] = C["g1"]
-G[inside] = C["l0"]; k = fbm(90, 21); G[inside & (k > .58)] = C["l2"]; G[inside & (k > .55) & (k <= .58) & CHK] = C["l2"]; G[inside & (k < .42)] = C["l1"]; G[inside & (k < .45) & (k >= .42) & CHK] = C["l1"]
-def paint(mask, base, hi, lo, edge=None, seed=1, p=(.05, .05)):
-    r = np.random.default_rng(seed).random((H, W)); G[mask] = base; G[mask & (r < p[0])] = hi; G[mask & (r > 1-p[1])] = lo
-    if edge is not None:
-        up = np.zeros_like(mask); up[1:] = mask[:-1]; dn = np.zeros_like(mask); dn[:-1] = mask[1:]; G[mask & ~dn] = edge  # 아래쪽 가장자리만 어둡게
-        s = np.zeros_like(mask); s[:-1] = mask[1:]; G[mask & ~up] = hi
-wob = (fbm(26, 5)-.5)*.5
-# 바깥 길: 성문에서 왼쪽 아래로, 그리고 야생 공터로 이어지는 오솔길
-def seg_d(ax, ay, bx, by): dx, dy = bx-ax, by-ay; t = np.clip(((X-ax)*dx+(Y-ay)*dy)/(dx*dx+dy*dy), 0, 1); return np.hypot(X-ax-t*dx, Y-ay-t*dy)
 def upx(sx, sy): u, v = (sx-CX)/12, (sy-CY)/6; return (u+v)/2, (u-v)/2
-LAIR = [upx(CX+a, CY+b) for a, b in ((-452, -172), (-300, -262), (-452, 176), (-296, 266), (452, -172), (300, -262), (452, 176), (296, 266))]  # 몬스터 자리 0~3 왼쪽, 4~7 오른쪽
-d = seg_d(0, -WALL, 0, -60)+wob*1.3; out = ~inside
-for a, b in (((0, -30), LAIR[2]), ((0, -27), LAIR[3]), (LAIR[2], LAIR[0]), (LAIR[0], LAIR[1]), (LAIR[3], upx(CX-120, CY+306)), (upx(CX-120, CY+306), upx(CX+90, CY+284)), (upx(CX+90, CY+284), LAIR[7]), (LAIR[7], LAIR[6]), (LAIR[6], LAIR[4]), (LAIR[4], LAIR[5])): d = np.minimum(d, seg_d(*a, *b)+wob*1.6+.55)
-paint(out & (d < 1.35), C["sand"], C["sand3"], C["sand2"], C["edge"], 2)
-for i, (lx, ly) in enumerate(LAIR): r = np.hypot(X-lx, Y-ly)+(fbm(30, 40+i)-.5)*2.4; paint(r < 3.0, C["dirt"], C["sand2"], C["dirt2"], C["dirt2"], 50+i, (.06, .08))
-# 성 밖 밭과 포도원(칸 좌표 중심, 반폭): 이랑을 월드 축에 맞춰 칠한다
-FIELDS = [(-31, -25, 3.6, 2.4, "wheat"), (-23.5, -33.5, 2.6, 3.4, "vine"), (-31.5, -33.8, 3.6, 3.2, "green"), (27, -2.6, 2.2, 3.4, "vine"), (27, 5.2, 2.2, 3.0, "wheat")]; crop = np.zeros((H, W), bool)
-TONE = dict(wheat=("#E9BC4E", "#F6D978", "#C08A34", "#8E6A34"), vine=("#5E9A3C", "#86C050", "#8A5F3E", "#6E4A32"), green=("#8CC454", "#B4DE70", "#A27448", "#7E5838"))
-for fx, fy, hx, hy, kind in FIELDS:
-    m = (abs(X-fx) < hx) & (abs(Y-fy) < hy); crop |= (abs(X-fx) < hx+.7) & (abs(Y-fy) < hy+.7); c0, c1, c2, c3 = [np.array([int(v[i:i+2], 16) for i in (1, 3, 5)]) for v in TONE[kind]]; q = ((X-fx)/.62) % 1; G[m] = c2; G[m & (q < .62)] = c0; G[m & (q < .26)] = c1; G[m & (q > .62) & (q < .74)] = c3; G[m & (q < .62) & (RND > .86)] = c1; G[m & (q < .62) & (RND < .1)] = c2
-    if kind == "vine": G[m & (q < .5) & (RND > .955)] = (150, 78, 150)
-    e = m & ((abs(X-fx) > hx-.12) | (abs(Y-fy) > hy-.12)); G[e] = (122, 88, 56)
-# 바다(오른쪽 아래 끝)와 해변
-s = (XX-CX)*.52+(YY-CY)*1.0+(fbm(120, 77)-.5)*70; beach = s > 560; paint(beach, C["sand"], C["sand3"], C["sand2"], None, 7); sea = s > 590; G[sea] = C["w1"]; G[s > 612] = C["w0"]; G[(s > 604) & (s <= 612) & CHK] = C["w0"]; G[s > 670] = C["w2"]; G[(s > 660) & (s <= 670) & CHK] = C["w2"]; G[(s > 590) & (s < 593)] = C["foam"]; G[(s > 598) & (s < 600) & (vnoise(18, 5) > .45)] = C["w3"]
-r = random.Random(5)
-for _ in range(150):
-    x, y = r.randrange(W-12), r.randrange(H)
-    if s[y, x] > 618: L = r.choice([3, 4, 6, 8]); G[y, x:x+L] = C["w3"] if r.random() < .5 else C["w1"]
-# 건물마다 딸린 마당: 밝은 잔디 + 낮은 산울타리 테두리
-LOTS = [(i, j) for i in range(5) for j in range(5) if (i, j) not in FREE]; yard = np.zeros((H, W), bool)
-for i, j in LOTS:
-    ax, ay = abs(X-CELL[i]), abs(Y-CELL[j]); a = np.maximum(ax, ay); m = a < LOT; yard |= m; G[m] = C["l2"]; G[m & (RND < .05)] = C["l0"]; G[m & (a > LOT-.2)] = C["g3"]; hi = m & (a > LOT-.2) & ((Y-CELL[j] > LOT-.2) | (X-CELL[i] < -LOT+.2)); G[hi] = C["g1"]
-# 성벽 안 거리와 광장
-rd = np.zeros((H, W), bool)
-for c in LANES: L = 13.25 if abs(c) > 6 else 12.5; rd |= (abs(X-c) < .75) & (abs(Y) < L); rd |= (abs(Y-c) < .75) & (abs(X) < (13.25 if abs(c) > 6 else 16.7))
-for i, j in LOTS:  # 건물 앞(-y)에서 거리까지 잇는 디딤길
-    y0 = CELL[j]-2; tgt = [l for l in LANES if l < y0]
-    if tgt: rd |= (abs(X-CELL[i]) < .5) & (Y < y0) & (Y > tgt[-1]) & ((abs(CELL[i]) < 13) | (abs(tgt[-1]) < 6))
-    if not tgt or (abs(CELL[i]) > 13 and abs(tgt[-1]) > 6): l = min(LANES, key=lambda q: abs(q-CELL[i])); rd |= (abs(Y-CELL[j]) < .5) & ((X-CELL[i])*(X-l) < 0)
-ave = (abs(X) < 1.5) & (Y < -3) & (Y > -WALL-.6); plaza = np.hypot(X, Y+8.8) < 3.3; court = (abs(X) < 4.2) & (abs(Y) < 4.2)
-paint(rd & ~ave & ~plaza, C["sand"], C["sand3"], C["sand2"], C["edge"], 3)
-def cobble(mask, seed, sz=.62):
-    ax, ay = X/sz, Y/sz; ax = ax+.5*(np.floor(ay) % 2); fx, fy = ax % 1, ay % 1; r2 = np.random.default_rng(seed).random((80, 80)); v = r2[np.floor(ay).astype(int) % 80, np.floor(ax).astype(int) % 80]
-    G[mask] = C["cob"]; G[mask & (v > .72)] = C["cob3"]; G[mask & (v < .22)] = C["cob2"]; G[mask & ((fx < .13) | (fy < .13))] = C["cob2"]; dn = np.zeros_like(mask); dn[:-1] = mask[1:]; G[mask & ~dn] = (120, 108, 92)
-cobble(ave | plaza | court, 4)
-ring = plaza & (abs(np.hypot(X, Y+8.8)-2.95) < .16); G[ring] = (196, 132, 88)
-# 풀포기·작은 꽃
-free = ~(yard | crop | rd | ave | plaza | court | beach | (d < 1.6)); r = random.Random(8)
-for _ in range(2300):
-    x, y = r.randrange(2, W-3), r.randrange(3, H-2)
-    if not free[y-2:y+1, x-1:x+3].all(): continue
-    c = C["g3"] if not inside[y, x] else C["g1"]
-    if r.random() < .72: G[y, x] = c; G[y-1, x-1] = c; G[y-1, x+1] = c; G[y-2, x+2 if r.random() < .5 else x-1] = C["g2"] if not inside[y, x] else C["l2"]
-    else: q = r.choice([(250, 246, 235), (245, 200, 80), (226, 110, 100), (190, 150, 230)]); G[y, x] = q; G[y+1, x] = c
-img = Image.fromarray(G.astype(np.uint8)).convert("RGBA")
-# ---------- 소품 ----------
+# ---------- 배치 ----------
+# 건물 정면은 -y. 줄마다 앞쪽에 길이 있고, 칸 간격과 앞뒤 위치를 조금씩 어긋나게 해 자로 잰 느낌을 없앴다.
+PLOTS = dict(castle=(-.6, 1.1), tavern=(9.2, -14.6), storage=(10.4, -5.4), academy=(10.3, 3.1), defense=(-9.9, -14.9), watch=(17.5, 9.6), plot1=(-10.3, -6.4), plot2=(-10.3, 2.7), plot3=(-18.0, -13.1), plot4=(17.6, -14.9), plot5=(18.3, -6.7), plot6=(-18.5, -4.1), plot7=(18.0, 1.4), plot8=(9.2, 10.9), plot9=(-18.3, 4.9), plot10=(-9.5, 12.7), plot11=(1.2, 12.6), plot12=(-18.4, 14.0), plot13=(-9.9, 20.5), plot14=(.1, 20.6))
+P = dict(  # 갈림길 이름 → 좌표
+    out=(0, -46), gate=(0, -25), av1=(.1, -18.4), aS=(0, -13.6), aW=(-2.9, -10.6), aE=(2.9, -10.6), aN=(0, -7.7), cf=(0, -3.6),
+    w1=(-14.0, -17.9), w2=(-14.0, -9.0), w3=(-14.2, -.2), w4=(-14.0, 8.9), w5=(-13.6, 17.4), e1=(13.3, -17.9), e2=(14.2, -9.9), e3=(14.1, -1.6), e4=(13.8, 6.2), e5=(13.6, 13.9),
+    i2=(-6.3, -10.9), i3=(-6.0, -1.6), i4=(-5.9, 7.7), i5=(-5.0, 16.5), j2=(6.0, -10.2), j3=(6.1, -1.4), j4=(5.7, 7.4), j5=(5.0, 15.9))
+# (폭, [갈림길 이름 또는 지나는 점 ...]) — 광장을 둘러싸고 굽이치는 길. 왼쪽 길은 바깥으로 갈수록 올라가고 오른쪽 길은 내려간다
+STREETS = [(2.9, ["out", (0, -34), "gate", (.1, -22), "av1", "aS"]), (2.2, ["aN", (0, -5.6), "cf"]), (1.9, ["aS", (-2.3, -12.7), "aW", (-2.3, -8.6), "aN", (2.3, -8.6), "aE", (2.3, -12.7), "aS"]),
+    (1.9, [(-20.4, -16.2), "w1", (-7.5, -18.9), "av1", (6, -18.9), "e1", (19.8, -19.4)]), (1.8, [(-21, -7.1), "w2", "i2", "aW"]), (2.0, ["aE", "j2", (10.5, -9.3), "e2", (20.6, -11.1)]),
+    (1.8, [(-20.8, 1.7), "w3", (-10, -1.2), "i3", (-3.6, -3.2), "cf", (3.6, -3.2), "j3", (10, -.8), "e3", (20.2, -3.0)]), (1.6, [(-20.9, 10.8), "w4", (-10, 8.0), "i4", (-2, 8.0), (2, 8.3), "j4", (9.5, 6.9), "e4", (19.9, 5.3)]),
+    (1.5, ["w5", (-9.4, 16.5), "i5", (.2, 16.7), "j5", (10, 15.0), "e5", (17.2, 16.2)]), (1.4, ["w1", (-14.7, -13.2), "w2", (-14.2, -4.6), "w3", (-14.4, 4.4), "w4", (-13.8, 13.4), "w5"]), (1.6, ["e1", (13.3, -13.7), "e2", (14.7, -5.6), "e3", (13.9, 2.4), "e4", (13.3, 10.3), "e5"]),
+    (1.6, ["i2", (-6.5, -6.2), "i3", (-6.6, 3), "i4", (-5.6, 12), "i5"]), (1.6, ["j2", (6.6, -6), "j3", (6.6, 3), "j4", (5.4, 11.7), "j5"])]
+LAIR = [upx(CX+a, CY+b) for a, b in ((-556, -206), (-366, -318), (-556, 212), (-362, 322), (556, -206), (366, -318), (556, 212), (362, 322))]  # 몬스터 자리 0~3 왼쪽, 4~7 오른쪽
+S1, S2, GA, GB = upx(CX-146, CY+366), upx(CX+110, CY+344), (0, -36), (0, -32)
+WILD = [[GA, LAIR[2]], [GB, LAIR[3]], [LAIR[2], LAIR[0]], [LAIR[0], LAIR[1]], [LAIR[3], S1], [S1, S2], [S2, LAIR[7]], [LAIR[7], LAIR[6]], [LAIR[6], LAIR[4]], [LAIR[4], LAIR[5]]]
+PROPS = [("fountain", 0, -10.6), ("market_a", -4.6, -13.6), ("market_b", 4.3, -13.9), ("market_c", 4.9, -7.5), ("statue", -3.9, -7.4), ("cart", 2.7, -16.4), ("well", -7.4, -21.4), ("altar", 13.2, 19.0), ("statue", 9.3, 18.0), ("ruins", 18.4, 19.6), ("hay", -16.2, -21.0)]  # 사람이 앞뒤로 지나다니는 소품: 게임이 따로 얹는다
+def spline(pts, step=.8):
+    p = [np.array(q, float) for q in pts]; p = [2*p[0]-p[1]]+p+[2*p[-1]-p[-2]]; out = []
+    for i in range(1, len(p)-2):
+        a, b, c, d = p[i-1:i+3]; n = max(2, round(np.linalg.norm(c-b)/step))
+        for k in range(n): t = k/n; out.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3))
+    return out+[p[-2]]
+def network():
+    """길을 따라 촘촘한 점(약 .8유닛)과 이웃 관계를 만들고, 건물마다 문 앞 점을 가장 가까운 길에 잇는다."""
+    nodes, edges, idx, lines = [], [], {}, []
+    def node(p, name=None):
+        if name in idx: return idx[name]
+        nodes.append([round(float(p[0]), 2), round(float(p[1]), 2)]); i = len(nodes)-1
+        if name: idx[name] = i
+        return i
+    for w, seq in STREETS:
+        xy = [P[q] if isinstance(q, str) else q for q in seq]; line = spline(xy); n = len(line); lines.append((np.array([w*min(1, .25+(i/5 if not isinstance(seq[0], str) else 1), .25+((n-1-i)/5 if not isinstance(seq[-1], str) else 1)) for i in range(n)]), line)); prev = None
+        for q in line:
+            nm = next((s for s, v in zip(seq, xy) if isinstance(s, str) and abs(v[0]-q[0])+abs(v[1]-q[1]) < .02), None); i = node(q, nm)
+            if prev is not None and prev != i: edges.append([prev, i])
+            prev = i
+    base = len(nodes); doors = {}
+    for k, (x, y) in PLOTS.items():
+        d = (x, y-(2.75 if k != "castle" else 4.7)); j = min(range(base), key=lambda n: math.hypot(nodes[n][0]-d[0], nodes[n][1]-d[1])+.4*abs(nodes[n][0]-d[0])); i = node(d); edges.append([i, j]); doors[k] = i; lines.append((1.3, spline([(x, y-2.0), tuple(nodes[j])])))
+    return nodes, edges, idx, doors, lines
+NODES, EDGES, IDX, DOORS, LINES = network(); LINES.append((2.7, spline([P["out"], (.5, -57), (-.5, -69), (0, -83)])))  # 큰길은 지도 끝까지 이어진다
+def paths():
+    gate, a, b, L = (0, -26), GA, GB, LAIR; south = [gate, b, L[3], S1, S2, L[7]]
+    return [[gate, a, L[2], L[0]], [gate, a, L[2], L[0], L[1]], [gate, a, L[2]], [gate, b, L[3]], [*south, L[6], L[4]], [*south, L[6], L[4], L[5]], [*south, L[6]], south]
+def data():
+    r = lambda p: [round(v) for v in px(*p)]; size = {}
+    for n, *_ in PROPS: im = Image.open(OUT/f"d2/{n}.png"); size[n] = [im.width//4, im.height//4]
+    d = dict(w=W, h=H, cx=CX, cy=CY, wall=WALL, plots={k: list(v) for k, v in PLOTS.items()}, lairs=[r(p) for p in LAIR], lairPaths=[[r(p) for p in q] for q in paths()], roadOut=[r((0, -26)), r((0, -80))], nodes=NODES, edges=EDGES, doors=DOORS, gate=IDX["gate"], out=IDX["out"], props=[[n, x, y, *size[n]] for n, x, y in PROPS])
+    (ROOT/"data/city.js").write_text("// tools/art/city.py가 만든다. 직접 고치지 말 것(배치·도로망·몬스터 자리 좌표).\nwindow.CITY_MAP = "+json.dumps(d, separators=(",", ":"))+";\n"); print("city.js", len(NODES), "nodes", len(EDGES), "edges")
+# ---------- 지형 ----------
+def ground(dst):
+    K = 2; YY, XX = np.mgrid[0:H*K, 0:W*K].astype(np.float32); YY, XX = (YY+.5)/K, (XX+.5)/K; U, V = (XX-CX)/12, (YY-CY)/6; X, Y = (U+V)/2, (U-V)/2
+    def vnoise(s, seed, x=None, y=None):
+        r = np.random.default_rng(seed); gx, gy = (XX if x is None else x)/s, (YY*2 if y is None else y)/s; gx, gy = gx-gx.min(), gy-gy.min(); ix, iy = gx.astype(int), gy.astype(int); fx, fy = gx-ix, gy-iy; fx, fy = fx*fx*(3-2*fx), fy*fy*(3-2*fy); g = r.random((iy.max()+2, ix.max()+2)).astype(np.float32)
+        return (g[iy, ix]*(1-fx)+g[iy, ix+1]*fx)*(1-fy)+(g[iy+1, ix]*(1-fx)+g[iy+1, ix+1]*fx)*fy
+    def fbm(s, seed): return (vnoise(s, seed)*4+vnoise(s/2, seed+1)*2+vnoise(s/4, seed+2)+vnoise(s/8, seed+3)*.5)/7.5
+    def tex(name, hx, rep, con=1., res=22, gray=.35):
+        """질감 사진을 바닥에 깔고 색을 맞춘다. rep: 사진 한 장이 덮는 월드 크기."""
+        n = max(16, int(rep*res)); a = np.asarray(Image.open(TEX/f"{name}.jpg").convert("RGB").resize((n, n), Image.LANCZOS)).astype(np.float32); a = a/a.mean((0, 1))
+        a = a*(1-gray)+(a@np.float32([.3, .59, .11]))[..., None]*gray; a = np.clip(a, .02, 4)**con; a = a/a.mean((0, 1)); c = np.array([int(hx[i:i+2], 16) for i in (1, 3, 5)], np.float32); return a[(np.floor(Y/rep*n).astype(int) % n), (np.floor(X/rep*n).astype(int) % n)]*c
+    mixr = lambda a, b, m: a+(b-a)*np.clip(m, 0, 1)[..., None]
+    ss = lambda v, a, b: np.clip((v-a)/(b-a), 0, 1)
+    far = np.maximum(abs(X), abs(Y))-WALL; ins = ss(far, .4, -.6)
+    # 풀밭: 건물 그림과 밝기·탁한 정도를 맞춘 어두운 올리브색. 안쪽은 사람이 밟아 마르고 흙이 비친다
+    G = mixr(tex("leafy_grass", "#565C38", 5, 1.5), tex("sparse_grass", "#504F34", 5, 1.4), ss(fbm(190, 3), .42, .6)); G = mixr(G, tex("withered_grass", "#6E6442", 5, 1.3), ss(fbm(120, 15), .56, .7)*.8); C = mixr(tex("leafy_grass", "#626440", 5, 1.45), tex("withered_grass", "#736848", 5, 1.3), ss(fbm(95, 21), .42, .6)*.85); C = mixr(C, tex("brown_mud_dry", "#6F5D44", 4, 1.2), ss(fbm(58, 25), .55, .68)*.6); G = mixr(G, C, ins)
+    G *= (.84+.32*fbm(170, 33))[..., None]
+    # 바다와 해변(오른쪽 아래)
+    s = (XX-CX)*.52+(YY-CY)*1.0+(fbm(130, 77)-.5)*90; beach = ss(s, 640, 676); G = mixr(G, tex("dirt_floor", "#978560", 5, 1.2), beach); G = mixr(G, tex("dirt_floor", "#6C614A", 5, 1.1), ss(s, 690, 706)); sea = ss(s, 704, 710); deep = mixr(np.broadcast_to(np.float32([76, 104, 102]), G.shape), np.broadcast_to(np.float32([42, 68, 76]), G.shape), ss(s, 710, 800)); wave = np.sin(s*.33+fbm(60, 5)*22)*.5+.5; deep = deep*(1+.1*(vnoise(9, 6, XX, YY*4)-.5))[..., None]+(ss(wave*vnoise(40, 8, XX, YY*3), .62, .8)*16)[..., None]; G = mixr(G, deep, sea); G = mixr(G, np.broadcast_to(np.float32([196, 204, 192]), G.shape), (abs(s-707-4*vnoise(30, 9)) < 2)*.75)
+    # 성 밖 밭
+    crop = np.zeros(X.shape, bool); wob = (fbm(26, 5)-.5)
+    FIELDS = [(-36, -29, 4.2, 3.0, "w"), (-28.5, -39, 3.0, 4.0, "v"), (-37.5, -39.5, 4.0, 3.6, "g"), (31.5, -4, 2.6, 4.2, "v"), (31.5, 6.4, 2.6, 3.8, "w")]
+    for fx, fy, hx, hy, k in FIELDS:
+        dd = np.maximum(abs(X-fx)-hx, abs(Y-fy)-hy)+wob*.8; m = ss(dd, .15, -.15); crop |= dd < .7; q = ((X-fx)/.62+wob*.35) % 1; soil = tex("farm_soil", "#54402E", 3, 1.3); top = tex("withered_grass", "#7E6C3A", 2, 1.4) if k == "w" else tex("leafy_grass", "#4E5A30" if k == "v" else "#666B3A", 2, 1.6); F = mixr(soil, top*(.75+.5*vnoise(7, 12))[..., None], ss(abs(q-.35), .34, .2)); G = mixr(G, F, m)
+    # 길: 거리장으로 폭·가장자리를 정하고 흙·자갈·바퀴 자국을 입힌다
+    def dist(lines):
+        D = np.full(X.shape, 99., np.float32); E = np.full(X.shape, 99., np.float32)
+        for w, line in lines:
+            a = np.array(line, np.float32); w = np.broadcast_to(np.asarray(w, np.float32), (len(a),)); lo, hi = a.min(0)-w.max()-1.5, a.max(0)+w.max()+1.5
+            cs = np.array([px(x, y) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]); x0, y0 = np.maximum(0, (cs.min(0)*K).astype(int)); x1, y1 = (cs.max(0)*K).astype(int)+1; sl = np.s_[y0:y1, x0:x1]; xx, yy = X[sl], Y[sl]
+            if not xx.size: continue
+            best, edge_ = np.full(xx.shape, 99., np.float32), np.full(xx.shape, 99., np.float32)
+            for i, (p, q) in enumerate(zip(a[:-1], a[1:])): d = q-p; t = np.clip(((xx-p[0])*d[0]+(yy-p[1])*d[1])/max(1e-6, float(d@d)), 0, 1); r_ = np.hypot(xx-p[0]-t*d[0], yy-p[1]-t*d[1]); best = np.minimum(best, r_); edge_ = np.minimum(edge_, r_-(w[i]+(w[i+1]-w[i])*t)/2)
+            D[sl] = np.minimum(D[sl], edge_); E[sl] = np.minimum(E[sl], best)
+        return D, E
+    dw, ew = dist([(1.7, spline([a, (np.array(a)+np.array(b))/2+np.array([math.sin(i*2.3), math.cos(i*1.7)])*1.1, b])) for i, (a, b) in enumerate(WILD)]); lair = np.min([np.hypot(X-x, (Y-y)) for x, y in LAIR], 0)-3.3; dw = np.minimum(dw, lair)
+    dr, er = dist(LINES); lot = np.full(X.shape, 99., np.float32)
+    for k, (x, y) in PLOTS.items(): h = 2.45 if k != "castle" else 3.7; ax, ay = np.maximum(abs(X-x)-h+.8, 0), np.maximum(abs(Y-y)-h+.8, 0); lot = np.minimum(lot, np.hypot(ax, ay)-.8+.55*(vnoise(34, 90+len(k)+int(abs(x*7+y*3)))-.35))
+    plaza = np.hypot(X, Y+10.6)-4.9; court = np.maximum(abs(X)-3.6, abs(Y+4.0)-1.4); edge = (fbm(20, 41)-.5)*.75+(fbm(6, 43)-.5)*.75
+    dirt = mixr(tex("dirt_floor", "#7C674A", 3.4, 1.5), tex("brown_mud_dry", "#6B563E", 3, 1.3), ss(fbm(50, 51), .45, .65)); road = mixr(tex("dirt_floor", "#A18A64", 3.4, 1.5), tex("brown_mud_dry", "#8E7653", 3, 1.25), ss(fbm(44, 55), .5, .7)*.8)
+    G = mixr(G, dirt, ss(lot+edge*1.9, .5, -.5)*.92)  # 건물 터: 다져진 흙마당
+    wr = dw+edge*1.7; G = mixr(G, dirt*1.02, ss(wr, .35, -.35)*.95)
+    rr = dr+edge*.9; G = mixr(G, G*.72, ss(rr, .55, .1)*(1-ss(rr, .1, -.05))); G = mixr(G, road, ss(rr, .16, -.12)); rut = np.exp(-((er-.36)/.13)**2)*(rr < -.25); G *= (1-.13*rut*(.4+.9*vnoise(24, 61)))[..., None]
+    ave = np.minimum(np.minimum(np.where((abs(X) < 1.6) & (Y > -WALL-1) & (Y < 0), abs(X)-1.35, 99), plaza), court)+edge*.55; st = tex("cobblestone_floor_08", "#7D7566", 8.0, 1.05, 30, .92); G = mixr(G, G*.7, ss(ave, .4, .05)*(1-ss(ave, .05, -.05))); G = mixr(G, st, ss(ave, .1, -.12)*(1-.4*ss(fbm(16, 71), .58, .7))); ringp = np.exp(-((plaza+.75)/.14)**2); G *= (1-.22*ringp)[..., None]
+    for k, (x, y) in PLOTS.items(): h = 1.75 if k != "castle" else 3.1; G *= (1-.3*ss(np.hypot(np.maximum(abs(X-x-.25)-h, 0), np.maximum(abs(Y-y)-h, 0)), 1.3, 0))[..., None]  # 건물 둘레는 그늘지고 눅눅하다
+    lum = G@np.float32([.3, .59, .11]); lo = blur(np.dstack([lum, np.ones_like(lum)]), 5)[..., 0]; G = G*(np.clip(1+(lum-lo)/np.maximum(lo, 8)*.55, .55, 1.6)*(1+.5*np.clip((lum-np.roll(lum, 2, 1))/np.maximum(lo, 8), -.4, .4)))[..., None]  # 왼쪽 빛을 받는 잔요철
+    allr = np.minimum(np.minimum(rr, ave), wr); free = (np.minimum(allr, lot) > .02) & (beach < .1) & ~crop
+    # 풀포기·들꽃·잔돌
+    r = random.Random(8); F1 = free[::K, ::K]; G = G.reshape(H, K, W, K, 3).mean((1, 3)); G = blur(np.dstack([G, np.ones((H, W))]), .55)[..., :3]; ins1 = ins[::K, ::K]; rd1, lot1 = allr[::K, ::K], lot[::K, ::K]
+    for _ in range(9000):
+        x, y = r.randrange(3, W-4), r.randrange(4, H-3)
+        if not F1[y, x]: continue
+        near = rd1[y, x] < .9 or lot1[y, x] < .8
+        if r.random() > (.75 if near else .3): continue
+        k = r.uniform(.72, .86); G[y, x-1:x+2] *= k; q = r.random()
+        if q < .8: [G.__setitem__((y-1-j, x+dx), G[y-1-j, x+dx]*r.uniform(1.1, 1.24)) for dx in (-1, 0, 1) for j in range(r.choice((1, 2)))]
+        elif q < .9: G[y-1, x:x+2] = np.array([126, 116, 98])*r.uniform(.85, 1.05); G[y, x:x+2] *= .8
+        elif q < .96: G[y-2, x] = r.choice([(164, 156, 132), (150, 124, 66), (122, 74, 62), (110, 96, 116)])
+    img = Image.fromarray(np.clip(G, 0, 255).astype(np.uint8)).convert("RGBA")
+    # ---------- 소품: 숲·바위 ----------
+    L = Layer(); r = random.Random(21); placed = []; road1 = (np.minimum(rr, ave)[::K, ::K] < -.1)
+    def clear(sx, sy, w, h):
+        """나무 뒤로 길이 지나가면 사람이 나무 위에 그려지므로 피한다."""
+        return not road1[max(0, sy-h):max(0, sy-2), max(0, sx-w//2):sx+w//2].any()
+    def hides(x, y, h, w):
+        """건물·소품보다 앞에 선 나무가 그 그림에 가려지지 않도록, 겹치는 자리는 비운다(바닥 그림은 언제나 건물 아래에 깔린다)."""
+        sx, sy = px(x, y); B = [(*px(*p), 52, 62, 26, p) if k != "castle" else (*px(*p), 84, 110, 46, p) for k, p in PLOTS.items()]+[(*px(a, b), 24, 34, 12, (a, b)) for _, a, b in PROPS]
+        return any(x-y > p[0]-p[1]-.6 and sx+w/2 > a-l and sx-w/2 < a+l and sy > b-u and sy-h < b+d for a, b, l, u, d, p in B)
+    wall = []
+    def add(p, x, y):
+        """성벽보다 앞에 선 나무는 성벽 그림 쪽에 넣어야 나뭇가지가 성벽에 잘리지 않는다."""
+        if p[:4] in ("rock", "bush") or not p[:2] in ("cy", "tr", "ol", "pi"): return L.add("d2/"+p, x, y)
+        inb = max(abs(x), abs(y)) < WALL; side = "back" if inb and (x < -WALL+7 or y > WALL-7) else "front" if not inb and ((x > WALL and x < WALL+7 and y > -WALL-7) or (y < -WALL and y > -WALL-7 and x < WALL+7)) else None
+        if side: wall.append((side, p, round(x, 2), round(y, 2)))
+        else: L.add("d2/"+p, x, y)
+    far1, crop1, sea1, wr1 = far[::K, ::K], crop[::K, ::K], beach[::K, ::K], wr[::K, ::K]; GROVE = fbm(150, 61)[::K, ::K]+.22*(fbm(46, 71)[::K, ::K]-.5); lp = [px(*p) for p in LAIR]
+    for _ in range(5200):  # 성 안: 빈터와 담장 곁에 무리 지어
+        x, y = r.uniform(-24, 24), r.uniform(-23.6, 24); sx, sy = map(round, px(x, y)); g = GROVE[sy, sx]+(.12 if max(abs(x), abs(y)) > 21.5 else 0)
+        if max(abs(x), abs(y)) > 23.9 or lot1[sy, sx] < .75 or rd1[sy, sx] < .55: continue
+        big = g > .55; k = r.choice(["olive_a", "olive_b", "tree_b", "cypress_a", "cypress_b", "tree_a"] if big else ["bush_a", "bush_b", "olive_b", "rock_b"]); h, w = {"cy": (40, 16), "tr": (34, 34), "ol": (28, 28)}.get(k[:2], (12, 14))
+        if y < -20 and h > 20 and abs(x) < 4: continue
+        if any(math.hypot(x-a, y-b) < (1.7 if big else 2.5) for a, b in placed) or any(math.hypot(x-p[1], y-p[2]) < 2.6 for p in PROPS) or not clear(sx, sy, w, h) or (h > 20 and (hides(x, y, h, w) or min(25-abs(x), 25-abs(y)) < 1.6)) or (not big and r.random() < .72): continue
+        placed.append((x, y)); add(k, x, y)
+    out = []
+    for _ in range(24000):  # 성 밖: 숲 덩어리와 드문 나무
+        sx, sy = r.uniform(-20, W+20), r.uniform(-6, H+24); i, j = min(H-1, max(0, int(sy))), min(W-1, max(0, int(sx))); e = max(abs(sx-CX)/(W/2), abs(sy-CY)/(H/2)); g = GROVE[i, j]+max(0, e-.66)*.36
+        if (g < .53 and r.random() > .012) or sea1[i, j] > .05 or crop1[i, j] or min(wr1[i, j], rd1[i, j]) < .7 or far1[i, j] < 2.0 or any(((sx-a)/92)**2+((sy-b)/58)**2 < 1 for a, b in lp) or any((sx-a)**2+(2*(sy-b))**2 > 0 and (sx-a)**2+(2*(sy-b))**2 < (23 if g > .6 else 29)**2 for a, b in out): continue
+        wx, wy = upx(sx, sy)
+        if (abs(wx) < 5.5 and -34 < wy < -WALL) or not clear(int(sx), min(H-1, max(0, int(sy))), 30, 34): continue  # 성문과 큰길은 가리지 않는다
+        out.append((sx, sy)); add(r.choice(["pine_a", "pine_a", "pine_b", "tree_a", "pine_b"] if sy < 400 else (["tree_a", "tree_b", "tree_c", "cypress_a"] if g > .55 else ["olive_a", "olive_b", "tree_c", "bush_b"])), *upx(sx, sy))
+    for i, (x, y) in enumerate(LAIR): p = [("bones", "campfire"), ("ruins", "rock_a"), ("rock_a", "bones"), ("ruins", "bones"), ("campfire", "rock_b"), ("bones", "ruins"), ("rock_a", "rock_b"), ("ruins", "campfire")][i]; add(p[0], x-2.9, y+1.4); add(p[1], x+1.3, y+3.0)
+    for x, y in ((-36, -9), (-28, -31), (31, -26), (37, 7), (33, 28), (-26, 32)): add(r.choice(["rock_a", "rock_b"]), x, y)
+    for n, sx, sy in (("crag_a", 96, 70), ("crag_b", 250, 34), ("crag_b", 6, 176), ("crag_a", 1846, 58), ("crag_b", 1690, 26), ("boat", 1800, 960), ("boat", 1560, 1046)): add(n, *upx(sx, sy))
+    (OUT/"wall_trees.json").write_text(json.dumps(wall)); img.alpha_composite(L.bake()); q = img.convert("RGB").quantize(240, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE); q.save(dst/"ground.png", optimize=True)
+# ---------- 스프라이트 붙이기 ----------
 CACHE = {}
+def tone(a, k, sat): a = a.astype(np.float32); L = (a@np.float32([.3, .59, .11]))[..., None]; return np.clip((L+(a-L)*sat)*k, 0, 255).astype(np.uint8)
 def spr(path):
     if path not in CACHE:
-        f = OUT/f"{path}.png"; rgb, body = shrink(f); sh = np.asarray(Image.open(OUT/f"{path}.sh.png").convert("RGBA"))[..., 3]/255; b = np.asarray(finish(rgb, body, PAL, None, sides="/seg" not in path)); CACHE[path] = (b, (sh > .28) & (b[..., 3] == 0))
+        f = OUT/f"{path}.png"; rgb, body = shrink(f); sh = np.asarray(Image.open(OUT/f"{path}.sh.png").convert("RGBA"))[..., 3]/255; b = np.array(finish(rgb, body, build_palette([rgb[body]], 32), None, sides="/seg" not in path))
+        if path.startswith("d2/"): b[..., :3] = tone(b[..., :3], .84 if path[3:5] in ("tr", "ol", "pi", "cy", "bu") else .9, .86)
+        if path.startswith("d2/"): n = np.pad(body, 1); rim = body & ~(n[:-2, 1:-1] & n[2:, 1:-1] & n[1:-1, :-2] & n[1:-1, 2:]); b[~body] = 0; b[rim, :3] = b[rim, :3]*.62
+        else: h, w = body.shape; t = path[3:]; b = np.array(pixelize.ground_in(Image.fromarray(b), len(t), (lambda x: h*.72-4+(w/2-abs(x-w/2))*.1) if t[:3] != "gat" else (lambda x: h*.72-6), .1))
+        CACHE[path] = (b, (sh > .28) & (b[..., 3] == 0))
     return CACHE[path]
 class Layer:
     """본체와 그림자를 따로 모아 그림자가 겹쳐 두 번 어두워지지 않게 한다."""
@@ -91,40 +176,20 @@ class Layer:
             if a1 <= a0 or b1 <= b0: continue
             s.sh[b0:b1, a0:a1] |= sh[b0-y0:b1-y0, a0-x0:a1-x0]; s.b.alpha_composite(Image.fromarray(b[b0-y0:b1-y0, a0-x0:a1-x0]), (a0, b0))
         o = np.zeros((H, W, 4), np.uint8); o[s.sh] = SHADOW; o = Image.fromarray(o); o.alpha_composite(s.b); return o
-L = Layer(); add = lambda p, *a, **k: L.add("decor/"+p, *a, **k); r = random.Random(21)
-add("fountain", 0, -8.8); [add("cypress_a" if i % 2 else "cypress_b", sx*2.3, y) for i, y in enumerate((-14.2, -16.0, -17.8)) for sx in (-1, 1)]; [add("lamp", sx*1.8, y) for y in (-13.2, -19.3) for sx in (-1, 1)]
-[add("bench", sx*3.7, -10.6) for sx in (-1, 1)]; add("market_a", -3.3, -7.2); add("market_b", 3.4, -7.0); add("lamp", -2.6, -11.2); add("lamp", 2.6, -11.2); add("flowers_b", 3.4, -13.6); add("flowers_a", -3.4, -13.6)
-# 성 뒤 신성한 숲(세 칸)
-add("altar", -8.8, 8.8); add("statue", -8.8, .4); add("statue", -.4, 8.8); add("well", -8.8, -1.8) if False else None
-for x, y, p in ((-10.8, 10.8, "cypress_a"), (-7.0, 10.6, "olive_a"), (-10.9, 7.2, "olive_a"), (-6.9, 6.8, "bush_a"), (-10.6, 2.0, "tree_b"), (-7.2, 2.2, "bush_b"), (-10.6, -1.8, "cypress_b"), (-7.0, -1.9, "flowers_a"), (1.8, 10.6, "tree_b"), (-2.0, 7.0, "bush_b"), (1.9, 7.0, "flowers_b"), (-2.0, 10.7, "cypress_b"), (-8.9, 11.1, "flowers_b"), (-5.9, 8.9, "flowers_a")): add(p, x, y)
-# 마당 귀퉁이 나무: 건물에 가려지지 않는 왼쪽(-x,-y)·오른쪽(+x,+y) 모서리에만
-for k, (i, j) in enumerate(LOTS):
-    x, y = CELL[i], CELL[j]; add(("olive_b", "cypress_b", "bush_a", "tree_b")[k % 4], x-2.5, y-2.5); add(("bush_b", "flowers_a", "olive_b", "flowers_b", "cypress_b")[k % 5], x+2.5, y+2.5); add(("flowers_b", "bush_a", "flowers_a")[k % 3], x+2.45, y-2.45)
-# 사거리 가로등과 성벽 안쪽 둘레
-for a in (-12.5, -4.95, 4.95, 12.5):
-    for b in (-12.5, -4.95, 4.95, 12.5):
-        if abs(a) > 6 or abs(b) > 6: add("lamp", a+1.0, b-1.0)
-for i, t in enumerate((-17.5, -14, -9, -4, 1, 6, 10, 14, 17.8)): add(("tree_b", "olive_b", "cypress_b", "bush_a")[i % 4], -20.0, t); add(("cypress_b", "bush_b", "olive_b", "tree_b")[i % 4], t, 20.0); (add(("bush_a", "flowers_a", "bush_b")[i % 3], 20.0, t), add(("flowers_b", "bush_b", "flowers_a")[i % 3], t, -20.0) if abs(t) > 3 else None)
-# 바깥: 길·공터·바다를 피해 숲을 뿌린다
-lair_px = [px(*p) for p in LAIR]; near = lambda sx, sy, R: any(((sx-a)/R)**2+((sy-b)/(R*.62))**2 < 1 for a, b in lair_px); placed = []
-def ok(sx, sy, gap):
-    if not (0 <= sx < W and 0 <= sy < H): return True
-    i, j = int(sy), int(sx); return not beach[i, j] and not crop[i, j] and d[i, j] > 1.9 and far[i, j] > 1.7 and not near(sx, sy, 80) and all((sx-a)**2+(2*(sy-b))**2 > gap**2 for a, b in placed)
-GROVE = fbm(150, 61)+.22*(fbm(46, 71)-.5)  # 숲 덩어리: 값이 큰 곳에만 빽빽하게, 나머지는 드문드문
-for _ in range(16000):
-    sx, sy = r.uniform(-20, W+20), r.uniform(-10, H+20); e = max(abs(sx-CX)/(W/2), abs(sy-CY)/(H/2)); g = GROVE[min(H-1, max(0, int(sy))), min(W-1, max(0, int(sx)))]+max(0, e-.62)*.34
-    if g < .53 and r.random() > .012 or not ok(sx, sy, 19 if g > .6 else 24): continue
-    placed.append((sx, sy)); u, v = (sx-CX)/12, (sy-CY)/6; north = sy < 330; add(r.choice(["pine_a", "pine_a", "pine_b", "tree_a", "pine_b"] if north else (["tree_a", "tree_b", "tree_a", "cypress_a"] if g > .53 else ["olive_a", "olive_b", "tree_a"])), (u+v)/2, (u-v)/2)
-for i, (lx, ly) in enumerate(LAIR): p = [("bones", "campfire"), ("ruins", "rock_a"), ("rock_a", "bones"), ("ruins", "bones"), ("campfire", "rock_b"), ("bones", "ruins"), ("rock_a", "rock_b"), ("ruins", "campfire")][i]; add(p[0], lx-2.7, ly+1.3); add(p[1], lx+1.2, ly+2.8)
-for x, y in ((-30, -8), (-24, -26), (26, -22), (31, 6), (28, 24), (-22, 27)): add(r.choice(["rock_a", "rock_b"]), x, y)
-add("mountain_b", *upx(1390, 14)); add("boat", *upx(1500, 800)); add("boat", *upx(1290, 872)); add("mountain_a", *upx(80, 46)); add("mountain_b", *upx(240, 20)); add("mountain_b", *upx(-6, 140)); add("mountain_a", *upx(1530, 34))
-out_dir = Path(sys.argv[1]); out_dir.mkdir(parents=True, exist_ok=True); img.alpha_composite(L.bake()); q = img.convert("RGB").quantize(220, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE); q.save(out_dir/"ground.png", optimize=True)
-# ---------- 성벽 ----------
-for t in range(4):
-    B, F = Layer(), Layer(); S = [-20+2*i for i in range(21)]
-    for a in S: B.add(f"walls/segx_{t}", a, WALL); B.add(f"walls/segy_{t}", -WALL, a); F.add(f"walls/segy_{t}", WALL, a); (F.add(f"walls/segx_{t}", a, -WALL) if abs(a) > 2.4 else None)
-    [F.add(f"walls/segx_{t}", a, -WALL) for a in (-3, 3)]
-    F.add(f"walls/gate_{t}", 0, -WALL, bias=.4); q = .01
-    B.add(f"walls/tower_{t}", -WALL, WALL); [B.add(f"walls/tower_{t}", *p, bias=.1) for p in ((-7, WALL), (7, WALL), (-WALL, -7), (-WALL, 7))]; [F.add(f"walls/tower_{t}", *p, bias=.6) for p in ((-WALL, -WALL), (WALL, WALL), (WALL, -WALL), (WALL, -7), (WALL, 7), (-11, -WALL), (11, -WALL))]
-    for nm, l in (("back", B), ("front", F)): l.bake().save(out_dir/f"wall_{t}_{nm}.png", optimize=True)
-json.dump({"w": W, "h": H, "cx": CX, "cy": CY, "cell": CELL, "lairs": [[round(a), round(b)] for a, b in lair_px]}, open(out_dir/"layout.json", "w")); print({p.name: p.stat().st_size//1024 for p in out_dir.glob("*.png")})
+def walls(dst):
+    trees = json.loads((OUT/"wall_trees.json").read_text())  # ground()가 먼저 만든다
+    for t in range(4):
+        B, F = Layer(), Layer(); S = [-24+2*i for i in range(25)]
+        for a in S: B.add(f"w2/segx_{t}", a, WALL); B.add(f"w2/segy_{t}", -WALL, a); F.add(f"w2/segy_{t}", WALL, a); (F.add(f"w2/segx_{t}", a, -WALL) if abs(a) > 2.4 else None)
+        F.add(f"w2/gate_{t}", 0, -WALL, bias=.4); q = 25
+        for p in ((-q, q), (-8.4, q), (8.4, q), (-q, -8.4), (-q, 8.4)): B.add(f"w2/tower_{t}", *p, bias=.1)
+        for p in ((-q, -q), (q, q), (q, -q), (q, -8.4), (q, 8.4), (-13, -q), (13, -q)): F.add(f"w2/tower_{t}", *p, bias=.6)
+        for nm, l in (("back", B), ("front", F)): [l.add("d2/"+p, x, y) for sd, p, x, y in trees if sd == nm]; l.bake().save(dst/f"wall_{t}_{nm}.png", optimize=True)
+def props(dst):
+    for n in {p[0] for p in PROPS}|{"scaffold", "scaffold_c"}:
+        rgb, body = shrink(OUT/f"d2/{n}.png"); sh = np.asarray(Image.open(OUT/f"d2/{n}.sh.png").convert("RGBA"))[..., 3]/255; h, w = body.shape; rgb = tone(rgb, .82 if n in ("fountain", "altar", "statue", "ruins") else .92, .62 if n == "fountain" else .85).astype(rgb.dtype)
+        im = finish(rgb, body, build_palette([rgb[body]], 32), sh if "scaffold" not in n else None); (im if "scaffold" in n else pixelize.ground_in(im, len(n), lambda x: h*.72-2)).save(dst/f"prop_{n}.png", optimize=True)
+if __name__ == "__main__":
+    d = Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True); w = sys.argv[2:] or ["data", "props", "ground", "walls"]
+    for f in w: {"data": data, "props": lambda: props(d), "ground": lambda: ground(d), "walls": lambda: walls(d)}[f]()
+    print({p.name: p.stat().st_size//1024 for p in sorted(d.glob("*.png"))})
