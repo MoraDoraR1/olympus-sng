@@ -14,3 +14,7 @@ workers/.dev.vars
 # 남은 로컬 전용 산출물(의존성 트리·에뮬레이터 데이터)이 남아있어 무시 처리한다.
 functions/
 firestore-debug.log
+
+# 에셋 렌더 산출물(tools/art)
+tools/art/__pycache__/
+tools/art/out/
