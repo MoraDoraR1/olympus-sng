@@ -15,6 +15,9 @@ def arm(b, s, u, l): g = 1 if s == "L" else -1; b.aim(f"upperarm01.{s}", (u[0]*g
 BENT = ((.3, -.45, -1), (.05, .5, -1), (.05, -1, -.5)); KNEEL = ((.22, .02, -1), (.05, 1, -.1), (0, 1, -.3)); FRONT = ((.38, -1, -.12), (.0, -.06, -1), (0, -1, -.25)); SIT = ((.32, -.5, -1), (.1, 1, -.02), (0, 1, -.2)); LONG = ((.16, .06, -1), (.08, .12, -1), (0, -.5, -1))
 def hurt(b): legs(b, BENT, ((.2, .1, -1), (.05, .35, -1), (.05, -1, -.5))); b.turn("spine03", x=-14).turn("spine01", x=-8).turn("head", x=-16); arm(b, "L", (1, -.2, -.1), (.6, -.8, .5)); arm(b, "R", (-1*-1, -.1, -.2), (.6, -.7, .3))
 def shaken(b): b.turn("spine03", x=-12).turn("spine01", x=-8).turn("head", x=-16); arm(b, "L", (1, -.2, -.1), (.6, -.8, .5)); arm(b, "R", (1, -.1, -.2), (.6, -.7, .3))
+def rock(f, u, l):  # 기간테스는 떠받친 바위를 끝까지 놓지 않는다
+    def g(b): f(b); [arm(b, s, u, l) for s in "LR"]
+    return g
 def knee(b): legs(b, KNEEL, FRONT); b.turn("spine03", x=14).turn("spine01", x=8).turn("neck01", x=10).turn("head", x=18); arm(b, "L", (.45, -.25, -1), (.0, -.9, -.6)); arm(b, "R", (.8, -.55, -.55), (.1, -1, .15))
 def kneels(b): legs(b, SIT, SIT); b.turn("spine03", x=20).turn("spine01", x=12).turn("neck01", x=14).turn("head", x=26, z=6); arm(b, "L", (.35, -.1, -1), (.05, -.25, -1)); arm(b, "R", (.45, -.3, -1), (.1, -.5, -1))
 def robed(b): legs(b, ((.1, .0, -1), (.03, 1, -.12), (0, 1, -.3)), ((.1, -.3, -1), (.03, 1, -.05), (0, 1, -.3))); b.turn("spine03", x=14).turn("spine01", x=8).turn("neck01", x=10).turn("head", x=20); arm(b, "L", (.5, -.4, -.9), (-.2, -1, .1)); arm(b, "R", (.7, -.6, -.4), (.1, -1, .25))
@@ -80,7 +83,7 @@ def tagged(f):
 def finish_(name, w, h, ax, ay, rz=0, ppu=4.4, samples=16, lift=0., keep_z=None, shift=(0, 0), shelong=22):
     q = P_
     if q["name"].startswith("fall/centaur"): limb([(0, -10.5, 5.5), (0, -9.3, 4.4), (0, -7.4, 3.5), (0, -4.2, 2.9)], [1.4, 2.0, 2.65, 2.9], skin("#7B4527", cav=1.1, var=.1, scale=3), 30, 22, up=(0, 0, 1))  # 사람 허리와 말 가슴 사이(고른 그림에서 메운 자리)
-    bake(q); w, h, ax, ay = MAN if w < 60 else BIG if w > 200 else SMALL; creature.finish(q["name"], w, h, ax, ay, rz, ppu, samples, lift, 0, shift, shelong)
+    bake(q); w, h, ax, ay = (344, 216, 208, 142) if q["name"].startswith("fall/cyclops") else MAN if w < 60 else BIG if w > 200 else SMALL; creature.finish(q["name"], w, h, ax, ay, rz, ppu, samples, lift, 0, shift, shelong)
 anatomy.Body.build = build; Z.beast = beast_; Z.wing = tagged(_wing); Z.batwing = tagged(_bat); Z.finish = finish_
 # ---------- 괴물마다의 순서: (자세A, 자세B, 섞기, 변형A, 변형B) ----------
 def seq(*keys, n=()):
@@ -99,7 +102,7 @@ QN = (0, .55, 1, 2, 2.35, 2.75, 3)
 def quad(tilt=82, pitch=12, wing=0, **k):
     W = {"ground": "all", **k}; return seq((fling, {**W, "tiltX": -9}), (limp, {**W, "tiltX": pitch, "wing": wing*.4}), (limp, {**W, "tiltX": 2, "wing": wing*.7}), (limp, {**W, "tiltY": tilt, "wing": wing}), n=QN)
 SEQ = {
-    "minotaur": biped(prone, {"tiltX": 86}), "satyr": biped(supine, {"tiltX": -86, "tiltZ": -58}, over=swoon), "cyclops": biped(onside, {"tiltY": -82}), "empusa": biped(onside, {"tiltY": 80}), "gigantes": biped(prone, {"tiltX": 86}),
+    "minotaur": biped(prone, {"tiltX": 86}), "satyr": biped(supine, {"tiltX": -86, "tiltZ": -58}, over=swoon), "cyclops": biped(onside, {"tiltY": -82}), "empusa": biped(onside, {"tiltY": 80}), "gigantes": seq((rock(hurt, (.9, -.15, .75), (-.28, -.05, 1)), {**G}), (rock(knee, (.9, -.35, .7), (-.28, -.3, 1)), {**G}), (rock(kneels, (.95, -.6, .5), (-.3, -.6, 1)), {**G, "tiltX": 4}), (rock(topple, (.8, -.4, .8), (-.2, -.5, 1)), {**G, "tiltX": 40}), (rock(prone, (.5, .0, 1), (-.1, .0, 1)), {**G, "tiltX": 86}), n=T8),
     "cronus": biped(prone, {"tiltX": 84}, robed, robed), "uranus": biped(robed, {"tiltX": 12}, robed, robed, robed), "harpy": seq((fling, {**G, "tiltX": -14}), (hurt, {**G, "wing": 34, "tiltX": 10}), (kneels, {**G, "wing": 62, "tiltX": 26}), (prone, {**G, "wing": 74, "wfold": 24, "tiltX": 84}), n=(0, .5, 1, 1.6, 2, 2.5, 3)),
     "gorgon": snake(side=1), "lamia": snake(side=-1), "medusa": snake(4.0, 10.0, side=-1, wing=48), "echidna": snake(4.0, 9.8, side=1, wing=40), "typhon": snake(4.2, 8.6, side=1, wing=42, lean=10),
     "centaur": quad(-80), "cerberus": quad(82), "griffin": quad(80, wing=52),

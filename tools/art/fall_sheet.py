@@ -4,7 +4,7 @@ import sys, re, json, numpy as np
 from pathlib import Path
 from PIL import Image
 from pixelize import shrink, finish, build_palette, OUT
-ROOT = Path(sys.argv[1]); N = 7; ANCHOR = {84: (42, 44), 300: (164, 142), 368: (196, 194)}
+ROOT = Path(sys.argv[1]); N = 7; ANCHOR = {84: (42, 44), 300: (164, 142), 344: (208, 142), 368: (196, 194)}
 def strip(names, dst, colors, sharp):
     """names: 줄마다 렌더 이름. 모든 칸을 같은 크기로 잘라 붙이고 [칸 폭, 칸 높이, 발 x, 발 y]를 돌려준다."""
     F = [[OUT/f"fall/{n}-{i}.png" for i in range(N)] for n in names]; D = [[shrink(f, sharp) for f in r] for r in F]
